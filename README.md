@@ -1,60 +1,87 @@
 # 🚨 Days Since Last Incident
 
 A cybersecurity "days since the last incident" tracker with a Matrix-style HUD. One main tracker for the
-organization, personal trackers for each user, a live security-events ticker, the SANS ISC threat level,
-and a reset API you can call from scripts, monitoring tools or Slack.
+organization, shared trackers for teams and projects, countdowns to dates that matter, a live
+security-events ticker, the SANS ISC threat level, and a reset API you can call from scripts, monitoring
+tools, Slack or an AI assistant.
 
 ## ✨ Features
 
-- **Main tracker** that counts up every day at **6:00 AM** in your time zone, with a longest-streak record and
-  a progress bar toward beating it
-- **Days Until mode**: any tracker can count down to a date instead (an audit, a launch, a holiday), with a
-  label, a progress bar and the same 6:00 AM rollover; switch back to Days Since at any time
-- **Personal trackers** for every user (3 each by default, adjustable), each with its own share page
-  (`/t/<slug>`), theme, header effect, links and public/private setting
+### Counting
+
+- **Days Since** (default): the count goes up every day at **6:00 AM** in your time zone, with a
+  longest-streak record and a progress bar toward beating it
+- **Days Until**: any tracker can count down to a date instead (an audit, a launch, a holiday), with a
+  label such as "SOC 2 Audit", a progress bar and the same 6:00 AM rollover. On the day it celebrates;
+  afterwards it shows how long ago the date was. Switch back to Days Since at any time
+- **Start date**: say when the current streak began and the count is worked out from it; the record updates
+  when that streak ends
+- **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
+
+### Trackers and people
+
+- **Shared trackers** for every user (3 each by default, adjustable), each with its own page (`/t/<slug>`),
+  count mode, theme, holiday themes, effects, title style, links and public/private setting
 - **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view and
-  log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers.
+  log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers
 - **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one
-- **Header effects** (55): Lightning (default), Thunderstorm, Rain, Snow, Aurora; natural disasters
-  (Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard); Blood Drip, Toxic
-  Slime, Haunted Night; 8-Bit Loot, Synthwave Grid, Warp Speed; sports (Football, Basketball, Soccer,
-  Baseball, Hockey, Stadium, Race Day); Glitch, Binary Rain, Radar Sweep, Packet Storm, Firewall; Fireflies,
-  Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks; holidays (New Year's, Lanterns, Hearts,
-  Shamrocks, Spring Eggs, Sprouts, Rainbow, Jack-o'-Lanterns, Marigolds, Diyas, Harvest, Menorah, String
-  Lights, Kinara). Plus **Match Theme** (each theme has an effect that suits it), **Streak Mood** (on fire at
-  0 days, fireworks after a month) and **Holiday Calendar** (today's holiday, otherwise Match Theme). Three
-  strengths, live preview, and colors that follow the theme. The menorah and kinara light one candle per
-  night of the holiday.
-- **Background effects**: the Matrix code rain (default) or any of 38 full-page effects, Match Theme,
-  Streak Mood, Holiday Calendar or none; set separately from the header. The Matrix rain takes the theme's main color
-- **Title wording**: how the tracker name moves. **Match Effect** (default) picks a style that suits the
-  header effect, or choose one: Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
-  Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain
-- **Title icons**: the emoji beside the name follow the header effect (⚠️ for lightning, 🌋 for volcano,
-  🏈 for football…), or use the title's own emoji, or none
+
+### Look and feel
+
+- **Themes** (69) in Big Ten, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming, Terminal and Classic,
+  with optional **random rotation** on a timer
 - **Holidays**: 15 holidays (New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Earth
   Day, Pride Month, Independence Day, Halloween, Día de los Muertos, Diwali, Thanksgiving, Hanukkah,
-  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and the tracker
-  switches to the holiday's theme while it's on, then goes back to your pick. Choose which holidays count.
-  Dates that move each year (Lunar New Year, Diwali, Hanukkah) are listed through 2030–2035
-- **Settings menu** built for finding things: a home screen with quick actions and grouped sections
-  (Tracker, Look & Feel, Content, Admin, Account) that show the current value, search (press `/`), each
-  section on its own page (Esc goes back), tabs for effects and for each shared tracker, and a save bar
-  that appears only when something has changed
-- **Start date**: set when the current streak began and the count is worked out from it, using the same
-  6:00 AM rule; the record updates when that streak ends
-- **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
-- **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command** (`/incident`) and an **MCP server** for AI
-  assistants, each with its own list of who may reset
+  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and a tracker switches
+  to the holiday's theme while it's on, then goes back to your pick. Choose which holidays count. Dates
+  that move each year (Lunar New Year, Diwali, Hanukkah) are built in through 2030–2035
+- **Header effects** (55), animated behind the title:
+  - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
+  - Natural disasters: Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard
+  - Spooky: Blood Drip, Toxic Slime, Haunted Night
+  - Gaming: 8-Bit Loot, Synthwave Grid, Warp Speed
+  - Sports: Football, Basketball, Soccer, Baseball, Hockey, Stadium, Race Day
+  - Cyber: Glitch, Binary Rain, Radar Sweep, Packet Storm, Firewall
+  - Calm and party: Fireflies, Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks
+  - Holidays: New Year's, Lanterns, Hearts, Shamrocks, Spring Eggs, Sprouts, Rainbow, Jack-o'-Lanterns,
+    Marigolds, Diyas, Harvest, Menorah, String Lights, Kinara (the menorah and kinara light one candle per
+    night of the holiday)
+  - Smart: **Match Theme** (each theme has an effect that suits it), **Streak Mood** (on fire at 0 days,
+    fireworks after a month), **Holiday Calendar** (today's holiday, otherwise Match Theme), or None
+  - Three strengths, live preview while you choose, and colors that follow the theme
+- **Background effects**: the Matrix code rain (default, in the theme's main color) or any of 38 full-page
+  effects, Match Theme, Streak Mood, Holiday Calendar or none; set separately from the header
+- **Title wording**: how the tracker name moves. **Match Effect** (default) picks a style that suits the
+  header effect, or choose one: Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
+  Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain. Words never break across lines on phones
+- **Title icons**: the emoji beside the name follow the header effect (⚠️ for lightning, 🌋 for volcano,
+  🎄 for string lights…), or use the title's own emoji, or none
+
+### The menu
+
+- A **gear menu** for everyone. Visitors get history and links; signed-in people get settings by permission
+- A **home screen** with quick actions (History, Log incident) and sections grouped as Tracker, Look & Feel,
+  Content, Admin and Account. Each row shows its current value, e.g. "Matrix · random" or
+  "Days until · Mar 1, 2027"
+- **Search** (press `/`), one page per section with a Back button (Esc also goes back), tabs for the
+  effects and for each shared tracker (Details, Count, Look, Links, People, API), and a save bar that
+  appears only when something has changed. Rarely used reset tools sit in a collapsed Danger zone
+
+### Integrations
+
+- **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command**
+  (`/incident`) and an **MCP server** for AI assistants, each with its own list of who may reset. All three
+  report a countdown when a tracker is counting down
 - **SANS ISC threat level** (Infocon) shown on the counter
-- **Themes** (69): Big Ten school colors, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming,
-  Terminal and Classic, with optional **random
-  rotation** on a timer
-- **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
-- **Gear menu** for everyone: history and links for visitors; trackers, settings and admin tools by permission
+- A **security-events ticker** with its own name, speed and feed list
+
+### Admin and security
+
 - **Permissions per account**: reset the counter, change settings, admin
+- **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
 - **Security**: 14-character minimum passwords, bcrypt hashing, 30-day sessions that renew on each visit,
   changing a password signs out other sessions, optional sign-in restriction by country
+- Footer text and a source-code link that only admins see
 - Works on phones, tablets and desktops
 
 ## 👥 Roles and permissions
@@ -77,7 +104,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 | Can do on that tracker | Member | Manager | Owner | Admin |
 |---|:-:|:-:|:-:|:-:|
 | View it, even if private; log an incident; undo the latest reset | ✅ | ✅ | ✅ | ✅ |
-| Edit name, theme, effects, links, start date; API keys; add people and change their role | | ✅ | ✅ | ✅ |
+| Edit name, count mode, theme, holiday themes, effects, links, start date; API keys; add people and change their role | | ✅ | ✅ | ✅ |
 | Delete the tracker | | | ✅ | ✅ |
 
 Accounts made for one tracker can't create trackers, can't get site-wide rights and are deleted with the
@@ -108,12 +135,19 @@ password in its log:
 ```
 
 To choose it yourself instead, set `ADMIN_INITIAL_PASSWORD` before the first start. Either way, sign in
-and change it right away (gear → 🔐 My Account).
+and change it right away (gear → Account → 🔐 My Account).
 
 To try other settings locally, copy `.env.example` to `.env`, edit it, and load it before starting:
 
 ```bash
 set -a; source .env; set +a; npm run dev
+```
+
+To see what a holiday looks like without waiting for it, start the server with `HOLIDAY_DATE`, turn on
+holiday themes in gear → 🎁 Holidays, and pick **Holiday Calendar** in ✨ Effects:
+
+```bash
+HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
 ```
 
 ## ⚙️ Configuration
@@ -248,10 +282,10 @@ All endpoints are under `/api` on your tracker's host. Request and response bodi
 
 - **Sessions:** `POST /api/login` returns a token. Send it as `Authorization: Bearer <token>`. Sessions
   last 30 days, and `GET /api/me` returns a renewed one.
-- **API keys:** machine endpoints use an admin-created key sent as `X-API-Key: dsli_...`.
+- **API keys:** machine endpoints use a tracker's key sent as `X-API-Key: dsli_...`.
 
-**Tracker ids:** `:id` is a tracker's numeric id. The feeds and tokens endpoints also accept `global` for
-the main tracker.
+**Tracker ids:** `:id` is a tracker's numeric id. The tokens, start-date and count-mode endpoints also
+accept `global` for the main tracker.
 
 **Errors** come back as `{"error": "..."}` with a 4xx/5xx status.
 
@@ -276,10 +310,11 @@ curl https://<your-tracker-host>/api/v1/status -H "X-API-Key: dsli_your_key"
 curl "https://<your-tracker-host>/api/v1/history?limit=5" -H "X-API-Key: dsli_your_key"
 ```
 
-API keys are created by admins in the gear menu → 🔑 API Tokens. Each key belongs to one tracker:
+API keys are made by admins in gear → Admin → 🔑 API Tokens, or by a tracker's owner or managers in
+gear → 📊 My Trackers → the tracker → API. Each key belongs to one tracker:
 - The key is shown once. Only a hash is stored.
 - Keys can be revoked any time.
-- A key stops working if the admin who created it is deleted or loses admin.
+- A key stops working if whoever made it is deleted or loses the right to manage that tracker's keys.
 - Resets made through a key show in History and can be undone like any other reset.
 
 ### Public
@@ -292,7 +327,7 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | `GET` | `/api/global-theme` | Active theme colors; during a holiday with holiday themes on, the holiday's theme plus `holiday` and `base_theme` |
 | `GET` | `/api/holidays` | `{holiday_themes, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
 | `GET` | `/api/themes` | All themes with category |
-| `GET` | `/api/t/:slug` | A shared tracker (private ones only for owner/admin) |
+| `GET` | `/api/t/:slug` | A shared tracker (private ones only for its people and admins), with its effects, title style, `holiday`, `holiday_themes`, `holiday_theme_active` and the same count fields as above. Its `theme` is the holiday's while one is showing |
 | `GET` | `/api/counter/:id` | A tracker by id |
 | `GET` | `/api/counter/:id/history` | `{entries, can_undo, can_clear_record, longest_streak}`; usernames only for signed-in users |
 | `GET` | `/api/counter/:id/feeds` | Ticker feed sources |
@@ -413,8 +448,8 @@ Slack can't send custom headers, so the Slack command uses its own endpoint. The
 in the URL, and every request must carry a valid Slack signature, so a leaked URL alone can't reset
 anything.
 
-1. **Create an API key.** In the tracker, open the gear → 🔑 API Tokens, pick the tracker, and create a key
-   named e.g. "Slack". Copy it.
+1. **Create an API key.** Admins: gear → 🔑 API Tokens, pick the tracker. A shared tracker's owner or
+   managers: gear → 📊 My Trackers → the tracker → API. Create a key named e.g. "Slack" and copy it.
 2. **Create a Slack app.** At <https://api.slack.com/apps> → *Create New App* → *From scratch*, pick your
    workspace.
 3. **Add the signing secret to the tracker.** Under *Basic Information → App Credentials*, copy the
@@ -436,7 +471,7 @@ Commands:
 
 | Command | Result |
 |---|---|
-| `/incident` | Days since the last incident, record, last incident and SANS level (only you see it) |
+| `/incident` | Days since the last incident, record, last incident and SANS level (only you see it). A countdown tracker answers with the days left instead |
 | `/incident history [number]` | The most recent incidents (default 5, up to 20), with how long each streak lasted (only you see it). `recent` and `list` also work. |
 | `/incident reset` | Logs an incident with no reason, resets the counter and posts it in the channel |
 | `/incident reset <what happened>` | Same, with a reason saved in History |
@@ -460,14 +495,13 @@ versions `2025-06-18`, `2025-03-26` and `2024-11-05`.
 
 | Tool | Who | What it does |
 |---|---|---|
-| `get_status` | Everyone | Days since the last incident, longest streak, last incident time, SANS ISC level |
+| `get_status` | Everyone | Days since the last incident, longest streak, last incident time, SANS ISC level; for a countdown tracker, the days left to its date |
 | `list_recent_incidents` | Everyone | Recent incidents (`limit` 1–50, default 10) with reason, time and streak length |
 | `reset_counter` | People on `MCP_ALLOWED_USERS` | Resets the counter to 0 and logs an incident, with an optional `reason` |
 
 **Setup**
 
-1. **Create an API key.** In the tracker, open the gear → 🔑 API Tokens, pick the tracker, and create a key
-   named e.g. "MCP gateway".
+1. **Create an API key** the same way as for Slack, named e.g. "MCP gateway".
 2. **Register the server in your gateway.**
    - URL: `https://<your-tracker-host>/api/v1/mcp`
    - Auth header: `X-API-Key: dsli_your_key` or `Authorization: Bearer dsli_your_key`
@@ -512,6 +546,10 @@ npx @modelcontextprotocol/inspector --cli https://<your-tracker-host>/api/v1/mcp
 - **Slack shows `operation_timeout` on the first command of a weekend:** the machine was cold-starting
   (usually right after a deploy). The command still ran. Check History, or just repeat it: a repeated
   reset is recognized and not logged twice.
+- **The page switched to a holiday theme I didn't pick:** holiday themes are on (gear → 🎁 Holidays). Turn them
+  off, or untick that holiday; your own theme comes back straight away.
+- **Log incident is missing:** the tracker is counting down (Days Until). Switch it back to Days Since
+  under Count & Reset.
 - **Logs:** `flyctl logs`
 - **Rebuild from scratch:** `flyctl deploy --no-cache`
 
