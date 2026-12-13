@@ -10,6 +10,7 @@ import AdminSidebar from './components/AdminSidebar';
 import HistoryPage from './components/HistoryPage';
 import MatrixRain from './components/MatrixRain';
 import ElectricBolts from './components/ElectricBolts';
+import { TitleText, resolveTitleStyle, effectIcons, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './components/TitleStyles';
 import HeaderEffect, { resolveEffect, resolveBackground, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
 
 const DEFAULT_TITLE = '⚠️ INCIDENT TRACKER ⚠️';
@@ -57,6 +58,8 @@ function App() {
   const [headerEffect, setHeaderEffect] = useState(DEFAULT_HEADER_EFFECT);
   const [headerLevel, setHeaderLevel] = useState('normal');
   const [background, setBackground] = useState(DEFAULT_BACKGROUND);
+  const [titleStyle, setTitleStyle] = useState(DEFAULT_TITLE_STYLE);
+  const [titleIcons, setTitleIcons] = useState(DEFAULT_TITLE_ICONS);
   const [backgroundLevel, setBackgroundLevel] = useState('normal');
   const [effectPreview, setEffectPreview] = useState(null); // live preview while choosing in settings
   const [days, setDays] = useState(null); // for Streak Mood
@@ -131,6 +134,8 @@ function App() {
       setHeaderEffect(data.header_effect || DEFAULT_HEADER_EFFECT);
       setHeaderLevel(data.header_effect_level || 'normal');
       setBackground(data.background_effect || DEFAULT_BACKGROUND);
+      setTitleStyle(data.title_style || DEFAULT_TITLE_STYLE);
+      setTitleIcons(data.title_icons || DEFAULT_TITLE_ICONS);
       setBackgroundLevel(data.background_effect_level || 'normal');
       setEffectPreview(null);
       setSiteConfig(data);
@@ -227,6 +232,12 @@ function App() {
     const level = effectPreview?.backgroundLevel || (publicTracker ? publicTracker.background_effect_level : backgroundLevel) || 'normal';
     return { actual: resolveBackground(chosen, days, view.theme), level };
   })();
+  // Title wording style and the icons beside it
+  const titleLook = (() => {
+    const style = effectPreview?.titleStyle || (publicTracker ? publicTracker.title_style : titleStyle) || DEFAULT_TITLE_STYLE;
+    const icons = effectPreview?.titleIcons || (publicTracker ? publicTracker.title_icons : titleIcons) || DEFAULT_TITLE_ICONS;
+    return { style: resolveTitleStyle(style, fx.actual), icons };
+  })();
 
   const openHistory = () => {
     if (!isDesktop()) setPanelOpen(false);
@@ -295,11 +306,13 @@ function App() {
         <div className="title-section">
           {(() => {
             const t = splitTitle(view.title);
+            const [left, right] = titleLook.icons === 'effect' ? effectIcons(fx.actual)
+              : titleLook.icons === 'title' ? [t.left, t.right] : ['', ''];
             return (
               <div className="title-row">
-                {t.left && <span className="title-icon" aria-hidden="true">{t.left}</span>}
-                <h1 className="glitch" data-text={t.text}>{t.text}</h1>
-                {t.right && <span className="title-icon" aria-hidden="true">{t.right}</span>}
+                {left && <span className="title-icon" aria-hidden="true">{left}</span>}
+                <TitleText key={titleLook.style} text={t.text} style={titleLook.style} />
+                {right && <span className="title-icon" aria-hidden="true">{right}</span>}
               </div>
             );
           })()}
@@ -374,6 +387,8 @@ function App() {
           headerLevel={headerLevel}
           background={background}
           backgroundLevel={backgroundLevel}
+          titleStyle={titleStyle}
+          titleIcons={titleIcons}
           onPreviewEffect={setEffectPreview}
           onOpenReset={() => { if (!isDesktop()) setPanelOpen(false); openForGlobal(setShowResetDialog); }}
           onOpenHistory={openHistory}

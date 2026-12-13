@@ -69,6 +69,10 @@ async function initDb(path = dbLocation().path) {
     { table: 'global_settings', column: 'background_effect_level', definition: "TEXT DEFAULT 'normal'" },
     { table: 'counters', column: 'background_effect', definition: "TEXT DEFAULT 'matrix'" },
     { table: 'counters', column: 'background_effect_level', definition: "TEXT DEFAULT 'normal'" },
+    { table: 'global_settings', column: 'title_style', definition: "TEXT DEFAULT 'match'" },
+    { table: 'global_settings', column: 'title_icons', definition: "TEXT DEFAULT 'effect'" },
+    { table: 'counters', column: 'title_style', definition: "TEXT DEFAULT 'match'" },
+    { table: 'counters', column: 'title_icons', definition: "TEXT DEFAULT 'effect'" },
     { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
     { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
     { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
@@ -632,11 +636,11 @@ app.post('/api/global-settings', async (req, res) => {
 // Main tracker's header and background effects: same permission as the rest of its settings
 app.put('/api/header-effect', async (req, res) => {
   if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
-  const { effect, level, background, background_level } = req.body || {};
-  if ([effect, background].every(v => v === undefined)) return res.status(400).json({ error: 'Pick an effect' });
-  const problem = effectProblem(effect, level, background, background_level);
+  const { effect, level, background, background_level, title_style, title_icons } = req.body || {};
+  if ([effect, background, title_style, title_icons].every(v => v === undefined)) return res.status(400).json({ error: 'Pick an effect' });
+  const problem = effectProblem(effect, level, background, background_level) || titleProblem(title_style, title_icons);
   if (problem) return res.status(400).json({ error: problem });
-  const cols = Object.entries({ header_effect: effect, header_effect_level: level, background_effect: background, background_effect_level: background_level })
+  const cols = Object.entries({ header_effect: effect, header_effect_level: level, background_effect: background, background_effect_level: background_level, title_style, title_icons })
     .filter(([, v]) => v !== undefined);
   await db.run(`UPDATE global_settings SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = 1`, cols.map(([, v]) => v));
   await logAction(req.user.id, 'EFFECTS_CHANGED', cols.map(([k, v]) => `${k}=${v}`).join(', '), getClientIp(req));
@@ -682,6 +686,12 @@ const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
 const BACKGROUND_EFFECTS = ['matrix', 'rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami',
   'tornado', 'volcano', 'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary',
   'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'theme', 'mood', 'none'];
+const TITLE_STYLES = ['match', 'surge', 'broken', 'steady', 'glitch', 'decrypt', 'typewriter', 'alarm', 'wave', 'bounce',
+  'heartbeat', 'shimmer', 'chrome', 'burning', 'frozen', 'haunted', 'quake', 'plain'];
+const TITLE_ICONS = ['effect', 'title', 'none'];
+const titleProblem = (style, icons) =>
+  (style !== undefined && !TITLE_STYLES.includes(style)) ? 'Unknown title style'
+  : (icons !== undefined && !TITLE_ICONS.includes(icons)) ? 'Title icons must be effect, title or none' : null;
 const EFFECT_LEVELS = ['low', 'normal', 'high'];
 const effectProblem = (effect, level, background, backgroundLevel) =>
   (effect !== undefined && !HEADER_EFFECTS.includes(effect)) ? 'Unknown header effect'
@@ -708,6 +718,8 @@ async function trackerView(counter, full = false) {
     header_effect_level: counter.header_effect_level || 'normal',
     background_effect: counter.background_effect || 'matrix',
     background_effect_level: counter.background_effect_level || 'normal',
+    title_style: counter.title_style || 'match',
+    title_icons: counter.title_icons || 'effect',
     theme
   };
   const off = await trackerOff(counter);
@@ -825,10 +837,10 @@ app.put('/api/counter/:id', async (req, res) => {
 
     const updates = {};
     const { name, subtitle, incident_type, theme_name, links, is_public, slug,
-      header_effect, header_effect_level, background_effect, background_effect_level } = req.body;
-    const fxProblem = effectProblem(header_effect, header_effect_level, background_effect, background_effect_level);
+      header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons } = req.body;
+    const fxProblem = effectProblem(header_effect, header_effect_level, background_effect, background_effect_level) || titleProblem(title_style, title_icons);
     if (fxProblem) return res.status(400).json({ error: fxProblem });
-    for (const [col, val] of Object.entries({ header_effect, header_effect_level, background_effect, background_effect_level })) {
+    for (const [col, val] of Object.entries({ header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons })) {
       if (val !== undefined) updates[col] = val;
     }
     if (name !== undefined) {

@@ -5,6 +5,7 @@ import PeoplePanel from './PeoplePanel';
 import StartDatePanel from './StartDatePanel';
 import EffectPicker from './EffectPicker';
 import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
+import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
 import { getDefaultTheme } from '../siteConfig';
 
 const MAX_LINKS = 3;
@@ -20,6 +21,8 @@ const toForm = (t) => ({
   header_effect: t.header_effect || 'lightning',
   header_effect_level: t.header_effect_level || 'normal',
   background_effect: t.background_effect || DEFAULT_BACKGROUND,
+  title_style: t.title_style || DEFAULT_TITLE_STYLE,
+  title_icons: t.title_icons || DEFAULT_TITLE_ICONS,
   background_effect_level: t.background_effect_level || 'normal',
   links: [...(t.links || []), { label: '', url: '' }, { label: '', url: '' }, { label: '', url: '' }].slice(0, MAX_LINKS)
 });
@@ -150,6 +153,12 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
         onPick={(effect, level) => setForm(f => ({ ...f, header_effect: effect, header_effect_level: level }))}
         disabled={busy}
       />
+      <label className="tracker-sub-label">Title Wording:</label>
+      <EffectPicker options={TITLE_STYLES} defaultId={DEFAULT_TITLE_STYLE} levels={false} effect={form.title_style}
+        onPick={(v) => setForm(f => ({ ...f, title_style: v }))} disabled={busy} />
+      <label className="tracker-sub-label">Title Icons:</label>
+      <EffectPicker options={TITLE_ICON_MODES} defaultId={DEFAULT_TITLE_ICONS} levels={false} showGroups={false} effect={form.title_icons}
+        onPick={(v) => setForm(f => ({ ...f, title_icons: v }))} disabled={busy} />
       <label className="tracker-sub-label">Background:</label>
       <EffectPicker
         options={BACKGROUND_EFFECTS}

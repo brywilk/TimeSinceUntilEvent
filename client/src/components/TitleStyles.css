@@ -1,0 +1,123 @@
+/* Title wording styles. 'surge' is the original look defined in App.css. */
+.title-section h1.title-text:not(.ts-surge) { animation: none; }
+.ts-letter { display: inline-block; white-space: pre; }
+.title-section h1.title-text { will-change: transform; }
+
+/* Steady / plain */
+.title-section h1.ts-steady { text-shadow: 0 0 8px var(--accent-color), 0 0 22px var(--accent-color), 0 0 44px color-mix(in srgb, var(--primary-color) 50%, transparent); }
+.title-section h1.ts-plain { text-shadow: none; }
+
+/* Broken neon: each letter shorts out on its own schedule */
+.ts-broken .ts-letter { animation: ts-short 5s steps(1) infinite; animation-delay: calc(var(--r) * -5s); }
+@keyframes ts-short {
+  0%, 61%, 64%, 66%, 100% { opacity: 1; text-shadow: 0 0 6px #fff, 0 0 18px var(--accent-color), 0 0 36px var(--accent-color); }
+  62%, 65% { opacity: 0.15; text-shadow: none; }
+}
+
+/* Glitch: the RGB tears from the surge, much more often, plus jitter */
+.title-section h1.ts-glitch { animation: ts-jitter 1.6s steps(1) infinite; }
+.ts-glitch.glitch::before { animation-duration: 1.6s; }
+.ts-glitch.glitch::after { animation-duration: 1.6s; animation-delay: -0.4s; }
+@keyframes ts-jitter {
+  0%, 85%, 100% { transform: none; }
+  86% { transform: translate(-3px, 1px) skewX(-8deg); }
+  88% { transform: translate(4px, -1px); }
+  90% { transform: translate(-2px, 0) skewX(4deg); }
+  92% { transform: none; }
+}
+
+/* Decrypt and typewriter: text is changed by script; add a terminal glow */
+.title-section h1.ts-decrypt, .title-section h1.ts-typewriter { font-variant-numeric: tabular-nums; text-shadow: 0 0 6px var(--accent-color), 0 0 18px var(--accent-color); }
+.ts-cursor { animation: ts-blink 0.9s steps(1) infinite; margin-left: 2px; }
+@keyframes ts-blink { 50% { opacity: 0; } }
+
+/* Red alert */
+.title-section h1.ts-alarm { animation: ts-alarm 1.4s steps(1) infinite, ts-alarm-shake 1.4s linear infinite; }
+@keyframes ts-alarm {
+  0%, 49% { color: var(--danger-color); text-shadow: 0 0 10px var(--danger-color), 0 0 30px var(--danger-color), 0 0 60px var(--danger-color); }
+  50%, 100% { color: var(--accent-color); text-shadow: 0 0 6px var(--accent-color); }
+}
+@keyframes ts-alarm-shake {
+  0%, 100% { transform: none; } 2% { transform: translateX(-3px); } 4% { transform: translateX(3px); } 6% { transform: translateX(-2px); } 8% { transform: none; }
+}
+
+/* Wave and bounce: letters move one after another */
+.ts-wave .ts-letter { animation: ts-wave 2.2s ease-in-out infinite; animation-delay: calc(var(--i) * 0.09s); }
+@keyframes ts-wave { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.ts-bounce .ts-letter { animation: ts-bounce 2.6s cubic-bezier(.3, 0, .3, 1) infinite; animation-delay: calc(var(--i) * 0.07s); }
+@keyframes ts-bounce {
+  0%, 40%, 100% { transform: translateY(0) scale(1, 1); }
+  10% { transform: translateY(0) scale(1.15, 0.85); }
+  20% { transform: translateY(-16px) scale(0.92, 1.1); }
+  30% { transform: translateY(0) scale(1.1, 0.9); }
+}
+
+/* Heartbeat */
+.title-section h1.ts-heartbeat { animation: ts-beat 1.3s ease-in-out infinite; }
+@keyframes ts-beat {
+  0%, 40%, 100% { transform: scale(1); }
+  10% { transform: scale(1.07); text-shadow: 0 0 14px var(--accent-color), 0 0 40px var(--accent-color); }
+  20% { transform: scale(1); }
+  30% { transform: scale(1.05); }
+}
+
+/* Theme shimmer and retro chrome: colors painted through the letters */
+.title-section h1.ts-shimmer, .title-section h1.ts-chrome {
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  animation: ts-sweep 4s linear infinite;
+}
+.title-section h1.ts-shimmer {
+  background-image: linear-gradient(100deg, var(--primary-color) 0%, var(--accent-color) 25%, #ffffff 35%, var(--secondary-color) 50%, var(--primary-color) 75%, var(--accent-color) 100%);
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent-color) 60%, transparent));
+}
+.title-section h1.ts-chrome {
+  background-image: linear-gradient(180deg, #ffffff 0%, #c9d6ff 38%, #2b2f4a 50%, #ff9ad5 62%, #ffffff 100%), linear-gradient(100deg, transparent 40%, rgba(255,255,255,0.9) 50%, transparent 60%);
+  background-size: 100% 100%, 250% 100%;
+  background-blend-mode: screen;
+  filter: drop-shadow(0 2px 0 var(--secondary-color)) drop-shadow(0 0 12px var(--primary-color));
+  animation: ts-glint 3.5s linear infinite;
+}
+@keyframes ts-sweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes ts-glint { from { background-position: 0 0, 120% 0; } to { background-position: 0 0, -120% 0; } }
+
+/* Burning */
+.title-section h1.ts-burning { color: #fff3d6; animation: ts-fire 0.9s ease-in-out infinite alternate; }
+@keyframes ts-fire {
+  from { text-shadow: 0 0 4px #fff, 0 -4px 10px #ffd23f, 0 -10px 20px #ff8c00, 0 -18px 36px #ff3d00, 0 -26px 50px #a30000; }
+  to { text-shadow: 0 0 4px #fff, 0 -6px 14px #ffe066, 0 -14px 26px #ff9f1a, 0 -24px 44px #ff4d00, 0 -34px 60px #b31b00; }
+}
+
+/* Frozen */
+.title-section h1.ts-frozen { color: #f2fbff; animation: ts-frost 3s ease-in-out infinite; }
+@keyframes ts-frost {
+  0%, 100% { text-shadow: 0 0 4px #fff, 0 0 12px #9fe6ff, 0 0 26px #4fc3f7, 0 2px 0 #b3e5fc; }
+  50% { text-shadow: 0 0 8px #fff, 0 0 20px #d4f4ff, 0 0 40px #81d4fa, 0 2px 0 #e1f5fe; }
+}
+
+/* Haunted: letters fade and drift */
+.ts-haunted .ts-letter { animation: ts-ghost 6s ease-in-out infinite; animation-delay: calc(var(--r) * -6s); }
+@keyframes ts-ghost {
+  0%, 100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+  45% { opacity: 1; transform: translateY(-2px); }
+  55% { opacity: 0.2; transform: translateY(-6px); filter: blur(2px); }
+  65% { opacity: 0.9; transform: translateY(0); filter: blur(0); }
+}
+
+/* Tremor */
+.title-section h1.ts-quake { animation: ts-tremor 5s linear infinite; }
+@keyframes ts-tremor {
+  0%, 78%, 100% { transform: none; }
+  80% { transform: translate(-3px, 1px) rotate(-0.6deg); } 82% { transform: translate(3px, -1px) rotate(0.5deg); }
+  84% { transform: translate(-2px, 2px); } 86% { transform: translate(2px, -2px) rotate(-0.3deg); }
+  88% { transform: translate(-1px, 1px); } 90% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-section h1.title-text, .title-section h1.title-text .ts-letter, .ts-cursor { animation: none !important; }
+}
+
+.ts-word { display: inline-block; white-space: nowrap; }

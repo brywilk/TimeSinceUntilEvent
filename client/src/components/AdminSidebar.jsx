@@ -14,6 +14,7 @@ import AllTrackersPanel from './AllTrackersPanel';
 import EffectPicker from './EffectPicker';
 import StartDatePanel from './StartDatePanel';
 import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
+import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
 import { DEFAULT_TICKER_TITLE, MAX_TICKER_TITLE } from './SecurityTicker';
 
 const TIMEZONES = [
@@ -34,7 +35,7 @@ export default function AdminSidebar({
   trackerName, trackerSubtitle, incidentType, incidentFontSize, timezone,
   backgroundPulseEnabled, links, onSettingsSave, onOpenReset, onLogout,
   onOpenHistory, onLogin, publicTracker, open, onClose,
-  headerEffect, headerLevel, background, backgroundLevel, onPreviewEffect
+  headerEffect, headerLevel, background, backgroundLevel, titleStyle, titleIcons, onPreviewEffect
 }) {
   // On a shared tracker page the main tracker's settings don't apply
   const onMain = !publicTracker;
@@ -184,13 +185,15 @@ export default function AdminSidebar({
   const fxNow = {
     effect: headerEffect, level: headerLevel,
     background: background || DEFAULT_BACKGROUND, backgroundLevel: backgroundLevel || 'normal',
+    titleStyle: titleStyle || DEFAULT_TITLE_STYLE, titleIcons: titleIcons || DEFAULT_TITLE_ICONS,
     ...fxPick
   };
   const pickFx = (changes) => { const next = { ...fxNow, ...changes }; setFxPick(next); onPreviewEffect?.(next); };
   const saveEffect = () => run(async () => {
     await axios.put('/api/header-effect', {
       effect: fxNow.effect, level: fxNow.level,
-      background: fxNow.background, background_level: fxNow.backgroundLevel
+      background: fxNow.background, background_level: fxNow.backgroundLevel,
+      title_style: fxNow.titleStyle, title_icons: fxNow.titleIcons
     });
     setFxPick(null);
     await onSettingsSave();
@@ -225,6 +228,10 @@ export default function AdminSidebar({
           <p className="api-hint">Animations for the main tracker. Click to preview, then save. Colors follow the theme. Shared trackers pick their own under My Trackers.</p>
           <label className="tracker-sub-label">Header</label>
           <EffectPicker effect={fxNow.effect} level={fxNow.level} onPick={(effect, level) => pickFx({ effect, level })} disabled={loading} />
+          <label className="tracker-sub-label">Title Wording</label>
+          <EffectPicker options={TITLE_STYLES} defaultId={DEFAULT_TITLE_STYLE} levels={false} effect={fxNow.titleStyle} onPick={(v) => pickFx({ titleStyle: v })} disabled={loading} />
+          <label className="tracker-sub-label">Title Icons</label>
+          <EffectPicker options={TITLE_ICON_MODES} defaultId={DEFAULT_TITLE_ICONS} levels={false} showGroups={false} effect={fxNow.titleIcons} onPick={(v) => pickFx({ titleIcons: v })} disabled={loading} />
           <label className="tracker-sub-label">Background</label>
           <EffectPicker options={BACKGROUND_EFFECTS} defaultId={DEFAULT_BACKGROUND} effect={fxNow.background} level={fxNow.backgroundLevel} onPick={(b, l) => pickFx({ background: b, backgroundLevel: l })} disabled={loading} />
           {fxPick && (

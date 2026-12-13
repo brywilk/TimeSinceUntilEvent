@@ -21,7 +21,12 @@ and a reset API you can call from scripts, monitoring tools or Slack.
   effect that suits it) and **Streak Mood** (on fire at 0 days, fireworks after a month). Three strengths,
   live preview, and colors that follow the theme.
 - **Background effects**: the Matrix code rain (default) or any of 27 full-page effects, Match Theme,
-  Streak Mood or none; set separately from the header
+  Streak Mood or none; set separately from the header. The Matrix rain takes the theme's main color
+- **Title wording**: how the tracker name moves. **Match Effect** (default) picks a style that suits the
+  header effect, or choose one: Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
+  Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain
+- **Title icons**: the emoji beside the name follow the header effect (⚠️ for lightning, 🌋 for volcano,
+  🏈 for football…), or use the title's own emoji, or none
 - **Start date**: set when the current streak began and the count is worked out from it, using the same
   6:00 AM rule; the record updates when that streak ends
 - **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
@@ -48,7 +53,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 | Own trackers (create up to the limit, edit, reset, delete, people, API keys) | | ✅ | ✅ | ✅ | ✅ |
 | Change own password | | ✅ | ✅ | ✅ | ✅ |
 | Log an incident / undo the latest reset / set the start date on the main tracker | | | ✅ | | ✅ |
-| Main tracker title, theme, header and background effects, rotation, ticker, feeds | | | | ✅ | ✅ |
+| Main tracker title, theme, header and background effects, title wording and icons, rotation, ticker, feeds | | | | ✅ | ✅ |
 | Main tracker links, users, API keys, endpoints, database and backups, action log, clear record | | | | | ✅ |
 | All Trackers: turn trackers off, delete any tracker, set the trackers-per-person limit | | | | | ✅ |
 | See the footer text and source-code link | | | | | ✅ |
@@ -294,7 +299,7 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 |---|---|---|---|
 | `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
 | `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
-| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level` | Owner, manager or admin |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
 | `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
 | `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
@@ -326,7 +331,7 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
-| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, theme, mood, none`. `background`: `matrix`, `theme`, `mood`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks`). Levels are `low`, `normal` or `high` | Settings permission |
+| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, theme, mood, none`. `background`: `matrix`, `theme`, `mood`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)
