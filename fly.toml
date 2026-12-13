@@ -1,0 +1,57 @@
+app = "your-app-name"  # must be unique on Fly; also used for the keep-awake ping
+primary_region = "iad"  # pick a region near you: fly platform regions
+
+[[mounts]]
+  source = "incidents_data"
+  destination = "/app/data"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 3001
+  processes = ["app"]
+  # Standby only on weekends: on weekdays (Eastern) the server pings itself so Fly never
+  # sees it idle. On weekends Fly suspends it when idle and resumes it on the next request.
+  # Suspend keeps memory, so a resume takes a few hundred ms instead of a ~2-5s cold boot,
+  # which keeps Slack slash commands inside Slack's 3-second limit. (If a snapshot is lost
+  # or after a deploy, Fly falls back to a normal cold start.)
+  # See startKeepAwake() in server/index.js and .github/workflows/wake.yml.
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 25
+    soft_limit = 20
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+    force_https = true
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"]
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256
+
+[env]
+  NODE_ENV = "production"
+  # Optional site details (see README → Configuration). Secrets go in `flyctl secrets set`, not here.
+  # DEFAULT_THEME = "Matrix"          # theme for a new install and for new trackers
+  # FOOTER_TEXT = "Powered by Example Security Team"
+  # LOGIN_COUNTRIES = "US"            # ISO country codes allowed to sign in; unset = anywhere
+  # TRACKER_URL = "https://tracker.example.com"   # your custom domain, used by the wake-up workflow
+
+[processes]
+  app = "npm start"
+
+[deploy]
+  wait_timeout = "30s"
+  strategy = "rolling"

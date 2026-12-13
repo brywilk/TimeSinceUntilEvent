@@ -1,0 +1,132 @@
+# Deploying to Fly.io
+
+This guide takes a fresh copy of the repo to a running tracker on [Fly.io](https://fly.io) with its own
+domain, automatic deploys from GitHub, and the weekday/weekend uptime schedule. It costs very little: a
+single shared-CPU machine with 256 MB of memory and a 1 GB volume.
+
+## 1. Prerequisites
+
+- A Fly.io account and [`flyctl`](https://fly.io/docs/flyctl/install/), signed in with `flyctl auth login`
+- This repo on GitHub (for automatic deploys and the wake-up workflow)
+- Optional: a domain you can add a DNS record to
+
+## 2. Name your app
+
+Edit `fly.toml`:
+
+```toml
+app = "your-app-name"      # must be unique on Fly
+primary_region = "iad"     # `flyctl platform regions` lists the choices
+```
+
+Create the app and its storage:
+
+```bash
+flyctl apps create your-app-name
+flyctl volumes create incidents_data --region iad --size 1 -a your-app-name
+```
+
+## 3. Set secrets
+
+```bash
+flyctl secrets set -a your-app-name JWT_SECRET="$(openssl rand -base64 32)"
+
+# Optional: choose the first admin password yourself (otherwise one is printed in the log)
+flyctl secrets set -a your-app-name ADMIN_INITIAL_PASSWORD="a-long-password-of-14-plus-characters"
+```
+
+## 4. Optional site details
+
+Uncomment and edit the lines in the `[env]` section of `fly.toml`:
+
+```toml
+[env]
+  NODE_ENV = "production"
+  DEFAULT_THEME = "Matrix"                         # any theme name from the Theme menu
+  FOOTER_TEXT = "Powered by Example Security Team"
+  LOGIN_COUNTRIES = "US"                           # who may sign in; leave out to allow anywhere
+  TRACKER_URL = "https://tracker.example.com"      # your domain, for the wake-up workflow
+```
+
+All settings are listed under **Configuration** in the [README](../README.md).
+
+## 5. First deploy
+
+```bash
+flyctl deploy
+```
+
+When it finishes, open `https://your-app-name.fly.dev`. If you didn't set `ADMIN_INITIAL_PASSWORD`, find
+the one-time password in the log:
+
+```bash
+flyctl logs -a your-app-name | grep "One-time password"
+```
+
+Sign in as `admin` and change the password (gear → 🔐 My Account). The password must be at least 14
+characters.
+
+## 6. Automatic deploys from GitHub
+
+```bash
+flyctl tokens create deploy -a your-app-name
+```
+
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. Name it
+`FLY_API_TOKEN` and paste the token. From then on, every push to `main` deploys. Without the secret the
+deploy workflow skips itself.
+
+## 7. Your own domain (optional)
+
+1. Add a DNS record at your DNS provider. Either:
+   - a **CNAME** `tracker.example.com → your-app-name.fly.dev`, or
+   - the **A/AAAA** records that the next command prints.
+2. Request the certificate:
+   ```bash
+   flyctl certs add tracker.example.com -a your-app-name
+   flyctl certs check tracker.example.com -a your-app-name
+   ```
+   Let's Encrypt issues it within a minute or two once DNS resolves, and Fly renews it automatically.
+   Repeat for each extra hostname.
+3. Set `TRACKER_URL` in `fly.toml` to your domain so the wake-up pings use it.
+
+Signed-in sessions are kept per hostname, so people sign in once on each address they use.
+
+## 8. Uptime schedule
+
+These settings are already in the repo:
+
+- **`fly.toml`:** `auto_stop_machines = "suspend"` lets Fly suspend the machine when idle and resume it
+  in a few hundred milliseconds on the next request.
+- **Weekdays (Eastern):** the server pings itself once a minute, so it never goes idle.
+- **Weekends:** it may be suspended when nobody is using it.
+- **`.github/workflows/wake.yml`:** pings the site at the start of the week, before 6:00 AM on weekdays,
+  and just after 6:00 AM daily. It reads the address from `fly.toml` and does nothing while the app name
+  is still the placeholder.
+
+GitHub turns off scheduled workflows in forks and in repos with no activity for 60 days. Re-enable them
+under **Actions** if pings stop.
+
+## 9. Integrations
+
+- **Reset API, Slack slash command and MCP server:** see the [README](../README.md#-api).
+- An admin creates API keys from gear → 🔑 API Tokens.
+
+## Backups
+
+The database is the single file `/app/data/incidents.db` on the volume. Two ways to protect it:
+
+```bash
+flyctl volumes list -a your-app-name                 # find the volume ID
+flyctl volumes snapshots list <volume-id>            # Fly takes daily snapshots
+flyctl ssh sftp get /app/data/incidents.db ./incidents-backup.db -a your-app-name
+```
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Deploy fails with `JWT_SECRET must be set in production` | Set it (step 3) |
+| Health checks fail right after deploy | `flyctl logs -a your-app-name`; check that the volume exists in the same region |
+| Lost the one-time admin password | Another admin can set a new one from 👥 Users. On a brand-new install with no data yet, you can instead delete and recreate the volume, then deploy again |
+| Certificate stuck "Awaiting configuration" | DNS hasn't propagated yet; `dig +short tracker.example.com` should show the Fly address |

@@ -1,0 +1,177 @@
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.security-ticker {
+  position: relative;
+  background: color-mix(in srgb, var(--background-color) 95%, transparent);
+  border-top: 2px solid var(--danger-color);
+  z-index: 25;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 -5px 20px color-mix(in srgb, var(--danger-color) 30%, transparent);
+}
+
+.ticker-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 3px 15px;
+  font-size: 0.75em;
+  letter-spacing: 1px;
+  color: var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 10%, transparent);
+  text-align: center;
+}
+
+/* Custom names stay on one line; very long ones are cut short with … on narrow phones */
+.ticker-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticker-nudge {
+  font: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--danger-color);
+  padding: 2px 8px;
+  cursor: pointer;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ticker-nudge:hover {
+  border-color: var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 15%, transparent);
+}
+
+
+/* Horizontally scrollable strip; JS drives the auto-scroll */
+.ticker-content {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  position: relative;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 15px;
+  cursor: grab;
+  user-select: none;
+  transition: background 0.3s;
+}
+
+.ticker-content::-webkit-scrollbar { display: none; }
+.ticker-content.dragging { cursor: grabbing; }
+
+.ticker-content:hover {
+  background: color-mix(in srgb, var(--danger-color) 5%, transparent);
+}
+
+.ticker-text {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 0.9em;
+  font-weight: bold;
+  letter-spacing: 1px;
+  color: var(--danger-color);
+  text-shadow: 0 0 15px color-mix(in srgb, var(--danger-color) 80%, transparent), 0 0 25px color-mix(in srgb, var(--danger-color) 60%, transparent);
+}
+
+
+.ticker-event {
+  display: inline-block;
+  color: var(--danger-color);
+  text-decoration: none;
+  transition: all 0.3s;
+  cursor: pointer;
+  padding: 0 2px;
+  margin: 0 2px;
+  border-radius: 2px;
+}
+
+.ticker-event:hover {
+  text-shadow: 0 0 20px color-mix(in srgb, var(--danger-color) 100%, transparent), 0 0 30px color-mix(in srgb, var(--danger-color) 80%, transparent);
+  background: color-mix(in srgb, var(--danger-color) 20%, transparent);
+}
+
+.ticker-event.severity-critical {
+  color: #FF1744;
+  text-shadow: 0 0 15px rgba(255, 23, 68, 0.8), 0 0 25px rgba(255, 23, 68, 0.6);
+}
+
+.ticker-event.severity-critical:hover {
+  text-shadow: 0 0 20px rgba(255, 23, 68, 1), 0 0 30px rgba(255, 23, 68, 0.8);
+  background: rgba(255, 23, 68, 0.2);
+}
+
+.ticker-event.severity-high {
+  color: #FF6E40;
+  text-shadow: 0 0 12px rgba(255, 110, 64, 0.7), 0 0 20px rgba(255, 110, 64, 0.5);
+}
+
+.ticker-event.severity-high:hover {
+  text-shadow: 0 0 18px rgba(255, 110, 64, 1), 0 0 25px rgba(255, 110, 64, 0.7);
+  background: rgba(255, 110, 64, 0.2);
+}
+
+.ticker-event.severity-medium {
+  color: #FFC107;
+  text-shadow: 0 0 12px rgba(255, 193, 7, 0.7), 0 0 20px rgba(255, 193, 7, 0.5);
+}
+
+.ticker-event.severity-medium:hover {
+  text-shadow: 0 0 18px rgba(255, 193, 7, 1), 0 0 25px rgba(255, 193, 7, 0.7);
+  background: rgba(255, 193, 7, 0.2);
+}
+
+.ticker-event.severity-low {
+  color: #4CAF50;
+  text-shadow: 0 0 12px rgba(76, 175, 80, 0.7), 0 0 20px rgba(76, 175, 80, 0.5);
+}
+
+.ticker-event.severity-low:hover {
+  text-shadow: 0 0 18px rgba(76, 175, 80, 1), 0 0 25px rgba(76, 175, 80, 0.7);
+  background: rgba(76, 175, 80, 0.2);
+}
+
+@media (max-width: 768px) {
+  .ticker-label {
+    font-size: 0.7em;
+  }
+
+  .ticker-text {
+    font-size: 0.8em;
+    font-weight: bold;
+  }
+
+  .ticker-content {
+    height: 28px;
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ticker-label {
+    font-size: 0.65em;
+    padding: 4px 10px;
+  }
+
+  .ticker-text {
+    font-size: 0.75em;
+    font-weight: bold;
+  }
+
+  .ticker-content {
+    height: 26px;
+    padding: 0 8px;
+  }
+}

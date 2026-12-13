@@ -1,0 +1,355 @@
+# 🚨 Days Since Last Incident
+
+A cybersecurity "days since the last incident" tracker with a Matrix-style HUD. One main tracker for the
+organization, personal trackers for each user, a live security-events ticker, the SANS ISC threat level,
+and a reset API you can call from scripts, monitoring tools or Slack.
+
+## ✨ Features
+
+- **Main tracker** that counts up every day at **6:00 AM Eastern**, with a longest-streak record and
+  a progress bar toward beating it
+- **Personal trackers** for every user, each with its own share page (`/t/<slug>`), theme, links and
+  public/private setting
+- **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
+- **Reset API keys** (admin-only), a **Slack slash command** (`/incident`) and an **MCP server** for AI
+  assistants, each with its own list of who may reset
+- **SANS ISC threat level** (Infocon) shown on the counter
+- **Themes**: Classic, Cyberpunk, Retro Gaming and Big Ten school colors, with optional **random
+  rotation** on a timer
+- **Gear menu** for everyone: history and links for visitors; trackers, settings and admin tools by permission
+- **Permissions per account**: reset the counter, change settings, admin
+- **Security**: 14-character minimum passwords, bcrypt hashing, 30-day sessions that renew on each visit,
+  changing a password signs out other sessions, optional sign-in restriction by country
+- Works on phones, tablets and desktops
+
+## 👥 Roles and permissions
+
+| Can do | Visitor | Signed in | + Reset | + Settings | Admin |
+|---|:-:|:-:|:-:|:-:|:-:|
+| View counter, history, links, share pages | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Own trackers (create, edit, reset, delete) | | ✅ | ✅ | ✅ | ✅ |
+| Change own password | | ✅ | ✅ | ✅ | ✅ |
+| Log an incident / undo the latest reset on the main tracker | | | ✅ | | ✅ |
+| Main tracker title, theme, rotation, ticker, feeds | | | | ✅ | ✅ |
+| Main tracker links, users, API keys, action log, clear record | | | | | ✅ |
+
+## 🛠️ Local development
+
+Requires Node.js 18+.
+
+```bash
+npm install
+cd client && npm install && cd ..
+npm run dev          # API on :3001, Vite on :5173
+```
+
+Open `http://localhost:5173`. The database (`data/incidents.db`) is created and migrated automatically
+on startup.
+
+**First sign-in:** on a brand-new database the server creates an `admin` account and prints a one-time
+password in its log:
+
+```
+✓ Created admin user "admin". One-time password (shown only now): ...
+```
+
+To choose it yourself instead, set `ADMIN_INITIAL_PASSWORD` before the first start. Either way, sign in
+and change it right away (gear → 🔐 My Account).
+
+To try other settings locally, copy `.env.example` to `.env`, edit it, and load it before starting:
+
+```bash
+set -a; source .env; set +a; npm run dev
+```
+
+## ⚙️ Configuration
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `JWT_SECRET` | Yes in production | Signs login sessions. The server refuses to start in production without it. |
+| `NODE_ENV` | | `production` on Fly |
+| `PORT` | | API port (default `3001`) |
+| `SLACK_SIGNING_SECRET` | For Slack | Your Slack app's signing secret; every Slack request is verified with it |
+| `SLACK_ALLOWED_USERS` | | Optional comma-separated Slack user IDs allowed to reset from Slack (anyone can check status and history) |
+| `MCP_ALLOWED_USERS` | For MCP resets | Comma-separated identities (e.g. emails) allowed to reset through MCP. Not set = MCP can't reset. |
+| `MCP_USER_HEADER` | | Header your MCP gateway puts the caller's identity in (default `X-User-Email`) |
+| `ADMIN_INITIAL_PASSWORD` | | Password for the `admin` account created on the very first start. Not set = a random one is printed in the log. Ignored once an admin exists. |
+| `DEFAULT_THEME` | | Theme for a new install and for new trackers (default `Matrix`; any theme name from the Theme menu) |
+| `FOOTER_TEXT` | | Text in the bottom-left footer, e.g. `Powered by Example Security Team` (default: none) |
+| `LOGIN_COUNTRIES` | | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed. Not set = anywhere. |
+| `TRACKER_URL` | | Your custom domain, used by the wake-up workflow (default `https://<app>.fly.dev`) |
+| `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
+
+**Secrets** (`JWT_SECRET`, `SLACK_SIGNING_SECRET`, `ADMIN_INITIAL_PASSWORD`) go in `flyctl secrets set NAME=value`.
+**Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `LOGIN_COUNTRIES`, `TRACKER_URL`, the MCP and Slack lists) can go in the
+`[env]` section of `fly.toml`.
+
+## 🚀 Deployment (Fly.io)
+
+See **[docs/DEPLOY.md](docs/DEPLOY.md)** for a step-by-step first deploy. In short:
+
+- Once a `FLY_API_TOKEN` repository secret is set, every push to `main` deploys through GitHub Actions.
+  Without it the deploy job is skipped.
+- To deploy by hand: `flyctl deploy`.
+- The SQLite database lives on a Fly volume mounted at `/app/data`.
+
+### Uptime schedule
+
+- **Monday–Friday (Eastern):** always on. The server pings its own Fly address once a minute so it is
+  never idle.
+- **Saturday–Sunday:** when nobody is using it, Fly **suspends** the machine (its memory is saved). The
+  next request, whether a visitor, Slack or MCP, resumes it in a few hundred milliseconds, with no
+  separate wake-up call needed. After a deploy, or if Fly loses the snapshot, the first request does a
+  normal cold start instead (a few seconds).
+- `.github/workflows/wake.yml` pings the site Monday at 12:00 AM ET, weekdays at 5:50 AM ET, and daily at
+  6:02 AM ET.
+
+Day counts never depend on the machine being awake: every count catches up on the 6:00 AM boundaries it
+missed the next time it is read.
+
+---
+
+## 🌐 API
+
+All endpoints are under `/api` on your tracker's host. Request and response bodies are JSON unless noted.
+
+**Authentication**
+
+- **Sessions:** `POST /api/login` returns a token. Send it as `Authorization: Bearer <token>`. Sessions
+  last 30 days, and `GET /api/me` returns a renewed one.
+- **API keys:** machine endpoints use an admin-created key sent as `X-API-Key: dsli_...`.
+
+**Tracker ids:** `:id` is a tracker's numeric id. The feeds and tokens endpoints also accept `global` for
+the main tracker.
+
+**Errors** come back as `{"error": "..."}` with a 4xx/5xx status.
+
+### Machine API (API key)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `POST` | `/api/v1/reset` | `{"reason": "..."}` | Resets the key's tracker to 0. One reset per minute per key. Sending the same reason as the latest reset within 10 minutes returns `duplicate: true` and doesn't reset again. |
+| `GET` | `/api/v1/status` | | `{tracker, days_since, longest_streak, last_reset_time, threat_level}` |
+| `GET` | `/api/v1/history?limit=10` | | `{tracker, incidents: [{id, reason, reset_at, streak_days}]}`, newest first (limit 1–50) |
+| `POST` | `/api/v1/mcp` | MCP JSON-RPC | MCP server; see [MCP setup](#-mcp-setup) |
+| `POST` | `/api/v1/slack?key=dsli_...` | Slack form post | Slack slash command; see [Slack setup](#-slack-setup) |
+
+```bash
+curl -X POST https://<your-tracker-host>/api/v1/reset \
+  -H "X-API-Key: dsli_your_key" \
+  -H "Content-Type: application/json" \
+  -d '{"reason":"Phishing compromise on finance laptop"}'
+
+curl https://<your-tracker-host>/api/v1/status -H "X-API-Key: dsli_your_key"
+
+curl "https://<your-tracker-host>/api/v1/history?limit=5" -H "X-API-Key: dsli_your_key"
+```
+
+API keys are created by admins in the gear menu → 🔑 API Tokens. Each key belongs to one tracker:
+- The key is shown once. Only a hash is stored.
+- Keys can be revoked any time.
+- A key stops working if the admin who created it is deleted or loses admin.
+- Resets made through a key show in History and can be undone like any other reset.
+
+### Public
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/health` | `{ok, awakeWindow}` |
+| `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak |
+| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation |
+| `GET` | `/api/global-theme` | Active theme colors |
+| `GET` | `/api/themes` | All themes with category |
+| `GET` | `/api/t/:slug` | A shared tracker (private ones only for owner/admin) |
+| `GET` | `/api/counter/:id` | A tracker by id |
+| `GET` | `/api/counter/:id/history` | `{entries, can_undo, can_clear_record, longest_streak}`; usernames only for signed-in users |
+| `GET` | `/api/counter/:id/feeds` | Ticker feed sources |
+| `GET` | `/api/security-events` | Latest events for the ticker |
+| `GET` | `/api/threat-level` | SANS ISC Infocon `{level, checkedAt}` (green/yellow/orange/red) |
+| `GET` | `/api/user-ip` | Caller's IP as the server sees it |
+
+### Session
+
+| Method | Path | Body | Who |
+|---|---|---|---|
+| `POST` | `/api/login` | `{username, password}` | Anyone (from `LOGIN_COUNTRIES`, if set) → `{token, user, ip}` |
+| `GET` | `/api/me` | | Signed in → user, permissions and a renewed token |
+| `POST` | `/api/me/password` | `{current, next}` | Signed in; `next` ≥ 14 characters → new token, other sessions signed out |
+| `GET` / `POST` | `/api/my-theme` | `{themeName}` | Signed in; personal theme preference |
+
+### Trackers
+
+| Method | Path | Body | Who |
+|---|---|---|---|
+| `GET` | `/api/my-counters` | | Signed in; your trackers |
+| `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in; up to 10 each (admins unlimited) |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`) | Owner or admin |
+| `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker) |
+| `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, admin or shared reset access |
+| `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
+| `POST` | `/api/counter/:id/streak/clear` | | Main tracker: admin. Others: owner or admin |
+| `POST` | `/api/counter/:id/increment` | | Admin; adds one day |
+
+### Feeds
+
+| Method | Path | Body | Who |
+|---|---|---|---|
+| `POST` | `/api/counter/:id/feeds` | `{feed_name, feed_type}` | Main tracker: settings permission. Others: owner/admin |
+| `PATCH` | `/api/counter/:id/feeds/:feedId` | `{enabled}` | Same |
+| `DELETE` | `/api/counter/:id/feeds/:feedId` | | Same |
+
+### Main tracker settings
+
+| Method | Path | Body | Who |
+|---|---|---|---|
+| `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
+| `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
+| `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
+| `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
+
+### Users (admin)
+
+| Method | Path | Body |
+|---|---|---|
+| `GET` | `/api/users` | |
+| `POST` | `/api/users` | `{username, password, can_reset?, can_edit_settings?, is_admin?}`; password ≥ 14 characters |
+| `PUT` | `/api/users/:id` | Any of `password, can_reset, can_edit_settings, is_admin`; a new password signs that user out |
+| `DELETE` | `/api/users/:id` | Also removes their API keys |
+
+### API keys (admin)
+
+| Method | Path | Body |
+|---|---|---|
+| `GET` | `/api/admin/token-trackers` | Every tracker with owner and key count |
+| `GET` | `/api/counter/:id/tokens` | |
+| `POST` | `/api/counter/:id/tokens` | `{name}` → includes the plaintext `token` once; up to 10 per tracker |
+| `DELETE` | `/api/counter/:id/tokens/:tokenId` | |
+
+### Admin utilities
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/action-log` | Last 100 actions |
+| `GET` / `DELETE` | `/api/failed-logins` | View / clear failed logins |
+| `POST` | `/api/admin/reset-global-counter-action` | Reset permission; start fresh: count 0, no last reset, record cleared |
+| `POST` | `/api/admin/reset-to-midnight-action` | Reset permission; sets the last reset to 12:00 AM today |
+| `POST` | `/api/admin/reset-global-counter` | Admin; count 0 and last reset cleared (no history entry) |
+| `DELETE` | `/api/security-events` | Admin; clears the ticker events |
+
+---
+
+## 💬 Slack setup
+
+Slack can't send custom headers, so the Slack command uses its own endpoint. The tracker's API key goes
+in the URL, and every request must carry a valid Slack signature, so a leaked URL alone can't reset
+anything.
+
+1. **Create an API key.** In the tracker, open the gear → 🔑 API Tokens, pick the tracker, and create a key
+   named e.g. "Slack". Copy it.
+2. **Create a Slack app.** At <https://api.slack.com/apps> → *Create New App* → *From scratch*, pick your
+   workspace.
+3. **Add the signing secret to the tracker.** Under *Basic Information → App Credentials*, copy the
+   **Signing Secret**, then run:
+   ```bash
+   flyctl secrets set SLACK_SIGNING_SECRET=your_signing_secret
+   ```
+4. **Add a slash command.** Under *Slash Commands → Create New Command*:
+   - Command: `/incident`
+   - Request URL: `https://<your-tracker-host>/api/v1/slack?key=dsli_your_key`
+   - Short description: `Days since the last incident`
+   - Usage hint: `[history | reset [what happened] | help]`
+5. **Install the app.** Under *Install App*, install it to the workspace.
+6. **Optional: restrict who can reset.** Run
+   `flyctl secrets set SLACK_ALLOWED_USERS=U012ABCDEF,U034GHIJKL`. These are Slack member IDs, found under
+   profile → ⋯ → *Copy member ID*. Everyone can still check the status.
+
+Commands:
+
+| Command | Result |
+|---|---|
+| `/incident` | Days since the last incident, record, last incident and SANS level (only you see it) |
+| `/incident history [number]` | The most recent incidents (default 5, up to 20), with how long each streak lasted (only you see it). `recent` and `list` also work. |
+| `/incident reset` | Logs an incident with no reason, resets the counter and posts it in the channel |
+| `/incident reset <what happened>` | Same, with a reason saved in History |
+| `/incident help` | Lists the commands |
+
+Slack resets are recorded in History as `<what happened> (via Slack by @name)`, or `No reason provided (via Slack by @name)`, and can be undone there.
+If the same person sends the same reset again within 10 minutes (for example, after Slack showed a
+timeout), the tracker answers "Already logged" instead of resetting a second time.
+For more than one tracker, add another slash command (e.g. `/lab-incident`) with that tracker's key.
+All commands share the same app and signing secret.
+
+---
+
+## 🤖 MCP setup
+
+`POST /api/v1/mcp` is an [MCP](https://modelcontextprotocol.io) server. It uses the Streamable HTTP
+transport, stateless with JSON responses, and is meant to be added to an MCP gateway. It speaks protocol
+versions `2025-06-18`, `2025-03-26` and `2024-11-05`.
+
+**Tools**
+
+| Tool | Who | What it does |
+|---|---|---|
+| `get_status` | Everyone | Days since the last incident, longest streak, last incident time, SANS ISC level |
+| `list_recent_incidents` | Everyone | Recent incidents (`limit` 1–50, default 10) with reason, time and streak length |
+| `reset_counter` | People on `MCP_ALLOWED_USERS` | Resets the counter to 0 and logs an incident, with an optional `reason` |
+
+**Setup**
+
+1. **Create an API key.** In the tracker, open the gear → 🔑 API Tokens, pick the tracker, and create a key
+   named e.g. "MCP gateway".
+2. **Register the server in your gateway.**
+   - URL: `https://<your-tracker-host>/api/v1/mcp`
+   - Auth header: `X-API-Key: dsli_your_key` or `Authorization: Bearer dsli_your_key`
+   - Keep the key in the gateway. Users never see it.
+3. **Forward the caller's identity.** Configure the gateway to send the signed-in user's identity on each
+   request in `X-User-Email`. If your gateway uses a different header, set `MCP_USER_HEADER` to its name.
+4. **Choose who can reset.** Run:
+   ```bash
+   flyctl secrets set MCP_ALLOWED_USERS=pat@example.edu,sam@example.edu
+   ```
+   - Matching ignores case.
+   - Everyone else who reaches the server through the gateway can still use `get_status` and
+     `list_recent_incidents`.
+   - With no list set, `reset_counter` is turned off for everyone.
+
+**Security notes**
+
+- The tracker trusts the identity header because only the gateway holds the API key. Don't hand the key to
+  individual clients, or they could send any identity they like.
+- MCP resets are limited to one per minute per key, just like the other machine endpoints. The same
+  reason from the same person within 10 minutes is treated as a retry and doesn't reset again.
+- MCP resets show in History as `<reason> (via MCP by <identity>)`, or `No reason provided (via MCP by <identity>)`, and can be undone there.
+- For a second tracker, register a second server in the gateway with that tracker's key.
+
+Test it with the MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector --cli https://<your-tracker-host>/api/v1/mcp --transport http \
+  --header "X-API-Key: dsli_your_key" --method tools/list
+```
+
+---
+
+## 🐛 Troubleshooting
+
+- **Slack says "dispatch_failed" or "Invalid Slack signature":** check `SLACK_SIGNING_SECRET` matches the
+  app's signing secret exactly, then redeploy or restart.
+- **Slack says "Invalid API key":** the key was revoked or mistyped. Create a new one and update the
+  command's Request URL.
+- **MCP reset says the gateway sent no identity:** the gateway isn't forwarding the user header. Check
+  `MCP_USER_HEADER` matches the header it sends.
+- **Slack shows `operation_timeout` on the first command of a weekend:** the machine was cold-starting
+  (usually right after a deploy). The command still ran. Check History, or just repeat it: a repeated
+  reset is recognized and not logged twice.
+- **Logs:** `flyctl logs`
+- **Rebuild from scratch:** `flyctl deploy --no-cache`
+
+## 🔒 Security
+
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability and how to harden a deployment.
+
+## 📄 License
+
+[MIT](LICENSE)

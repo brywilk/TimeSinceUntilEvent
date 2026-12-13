@@ -1,0 +1,390 @@
+.global-counter {
+  max-width: 640px;
+  width: 100%;
+  padding: 0 0 28px;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 55%, transparent);
+  box-shadow:
+    0 0 40px color-mix(in srgb, var(--accent-color) 22%, transparent),
+    inset 0 0 60px color-mix(in srgb, var(--accent-color) 6%, transparent);
+  /* Semi-transparent with no blur so the matrix rain shows faintly through */
+  background:
+    radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--accent-color) 10%, transparent), transparent 60%),
+    color-mix(in srgb, var(--background-color) 60%, transparent);
+  backdrop-filter: none;
+  position: relative;
+  overflow: hidden;
+}
+
+.global-counter.loading {
+  padding: 60px 20px;
+  letter-spacing: 4px;
+}
+
+/* Scanlines */
+.global-counter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--accent-color) 3%, transparent) 0 2px,
+    transparent 2px 4px
+  );
+  pointer-events: none;
+}
+
+/* Slow sweep of light down the panel */
+.global-counter::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30%;
+  top: -30%;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--accent-color) 7%, transparent), transparent);
+  animation: scan-sweep 7s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes scan-sweep {
+  to { top: 130%; }
+}
+
+/* HUD corner brackets */
+.hud-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 0 solid var(--accent-color);
+  filter: drop-shadow(0 0 4px var(--accent-color));
+  z-index: 2;
+  pointer-events: none;
+}
+.hud-corner.tl { top: 6px; left: 6px; border-top-width: 3px; border-left-width: 3px; }
+.hud-corner.tr { top: 6px; right: 6px; border-top-width: 3px; border-right-width: 3px; }
+.hud-corner.bl { bottom: 6px; left: 6px; border-bottom-width: 3px; border-left-width: 3px; }
+.hud-corner.br { bottom: 6px; right: 6px; border-bottom-width: 3px; border-right-width: 3px; }
+
+/* Longest streak banner across the top */
+.record-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 14px 40px;
+  background: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--accent-color) 16%, transparent),
+    transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-color) 35%, transparent);
+  letter-spacing: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+.record-icon {
+  font-size: 1.3em;
+  filter: drop-shadow(0 0 6px var(--accent-color));
+}
+
+.record-label {
+  font-size: 0.8em;
+  opacity: 0.8;
+}
+
+.record-value {
+  font-size: 1.35em;
+  font-weight: bold;
+  color: var(--accent-color);
+  text-shadow: 0 0 12px var(--accent-color);
+}
+
+.record-note {
+  font-size: 0.72em;
+  opacity: 0.6;
+  letter-spacing: 1px;
+  flex-basis: 100%;
+}
+
+.record-banner.live .record-note {
+  opacity: 1;
+  color: var(--accent-color);
+  animation: pulse-soft 1.6s ease-in-out infinite;
+}
+
+/* The big number */
+.counter-display {
+  margin: 26px 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  z-index: 1;
+}
+
+.big-number {
+  font-size: clamp(6em, 22vw, 10em);
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 4px;
+  color: var(--text-color);
+  text-shadow:
+    0 0 8px var(--accent-color),
+    0 0 24px var(--accent-color),
+    0 0 60px color-mix(in srgb, var(--accent-color) 60%, transparent);
+  -webkit-text-stroke: 2px var(--accent-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.is-critical .big-number {
+  -webkit-text-stroke-color: var(--danger-color);
+  text-shadow:
+    0 0 8px var(--danger-color),
+    0 0 24px var(--danger-color),
+    0 0 60px color-mix(in srgb, var(--danger-color) 60%, transparent);
+  animation: critical-throb 2.4s ease-in-out infinite;
+}
+
+@keyframes critical-throb {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.counter-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 24px;
+}
+
+.unit {
+  font-size: 1em;
+  letter-spacing: 6px;
+  opacity: 0.8;
+  font-weight: bold;
+}
+
+.incident-label {
+  letter-spacing: 1px;
+  color: var(--accent-color);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--accent-color) 50%, transparent);
+  line-height: 1.2;
+}
+
+/* Progress toward the record */
+.record-progress {
+  margin: 22px auto 0;
+  width: min(440px, 84%);
+  position: relative;
+  z-index: 1;
+}
+
+.record-progress-track {
+  height: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
+  background: color-mix(in srgb, var(--accent-color) 8%, transparent);
+  overflow: hidden;
+}
+
+.record-progress-fill {
+  height: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--accent-color) 0 8px,
+    color-mix(in srgb, var(--accent-color) 65%, transparent) 8px 16px
+  );
+  box-shadow: 0 0 10px var(--accent-color);
+  transition: width 0.8s ease;
+  animation: progress-stripes 1s linear infinite;
+  background-size: 22.6px 100%;
+}
+
+@keyframes progress-stripes {
+  to { background-position: 22.6px 0; }
+}
+
+.record-progress-text {
+  margin-top: 8px;
+  font-size: 0.75em;
+  letter-spacing: 2px;
+  opacity: 0.75;
+}
+
+/* Stat tiles */
+.stat-tiles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin: 26px 28px 0;
+  position: relative;
+  z-index: 1;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 10px;
+  border: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent);
+  border-top: 2px solid var(--primary-color);
+  background: color-mix(in srgb, var(--background-color) 55%, transparent);
+  text-decoration: none;
+  color: inherit;
+}
+
+.stat-label {
+  font-size: 0.68em;
+  letter-spacing: 2px;
+  opacity: 0.65;
+}
+
+.stat-value {
+  font-size: 0.92em;
+  color: var(--accent-color);
+  letter-spacing: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.status-value.nominal { color: var(--primary-color); }
+.status-value.critical {
+  color: var(--danger-color);
+  font-weight: bold;
+  animation: pulse-soft 1s ease-in-out infinite;
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* SANS ISC Infocon, using ISC's own level colors */
+.threat-tile { --threat: #9e9e9e; transition: transform 0.2s, box-shadow 0.2s; }
+.threat-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--threat) 45%, transparent);
+}
+.threat-tile .threat-level {
+  color: var(--threat);
+  font-weight: bold;
+  text-shadow: 0 0 8px var(--threat);
+}
+.threat-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--threat);
+  box-shadow: 0 0 8px var(--threat), 0 0 16px var(--threat);
+  animation: threat-beacon 2s ease-in-out infinite;
+}
+.threat-green { --threat: #00e676; }
+.threat-yellow { --threat: #ffea00; }
+.threat-orange { --threat: #ff9100; }
+.threat-red { --threat: #ff1744; }
+
+@keyframes threat-beacon {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.8); }
+}
+
+/* Links + history */
+.counter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 22px 28px 0;
+  position: relative;
+  z-index: 1;
+}
+
+.status-page-link,
+.history-link {
+  font: inherit;
+  font-size: 0.82em;
+  letter-spacing: 1px;
+  padding: 8px 14px;
+  color: var(--primary-color);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--primary-color) 60%, transparent);
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.status-page-link:hover,
+.history-link:hover {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent-color) 40%, transparent);
+}
+
+/* Shared with the admin panel */
+.reset-btn {
+  background: var(--danger-color);
+  color: white;
+  border: 2px solid var(--danger-color);
+  padding: 12px 24px;
+  font-size: 1em;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 0 0 15px color-mix(in srgb, var(--danger-color) 50%, transparent);
+  transition: all 0.3s;
+}
+
+.reset-btn:hover {
+  background: transparent;
+  box-shadow: 0 0 25px color-mix(in srgb, var(--danger-color) 90%, transparent);
+}
+
+@media (max-width: 600px) {
+  .record-banner { padding: 12px 30px; }
+  .stat-tiles { margin: 22px 14px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .global-counter::before,
+  .is-critical .big-number,
+  .record-progress-fill,
+  .record-banner.live .record-note { animation: none; }
+}
+
+/* Full-width rows: label on the left, value on the right */
+.stat-tile {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+.stat-tile .stat-value { justify-content: flex-end; text-align: right; }
+.threat-tile {
+  border-color: color-mix(in srgb, var(--threat) 45%, transparent);
+  border-top-color: var(--threat);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--threat) 10%, transparent), transparent 70%);
+}
+.threat-tile .stat-value { font-size: 1.05em; letter-spacing: 3px; }
+
+/* Short screens (laptops): tighten so the whole panel fits without scrolling */
+@media (max-height: 900px) and (min-width: 601px) {
+  .big-number { font-size: clamp(5em, 16vh, 8em); }
+  .counter-display { margin: 14px 0 4px; gap: 6px; }
+  .record-banner { padding: 10px 40px; }
+  .record-progress { margin-top: 14px; }
+  .stat-tiles { margin-top: 16px; gap: 8px; }
+  .stat-tile { padding: 9px 16px; }
+  .global-counter { padding-bottom: 20px; }
+}

@@ -1,0 +1,59 @@
+.electric-bolts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.electric-bolts svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+.bolt {
+  filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px var(--accent-color)) drop-shadow(0 0 16px var(--accent-color));
+  animation-name: bolt-strike;
+  animation-timing-function: steps(1);
+  animation-fill-mode: forwards;
+}
+
+.bolt polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bolt-glow {
+  stroke: #fff6d0;
+  stroke-width: 4;
+  opacity: 0.5;
+}
+
+.bolt-core {
+  stroke: #ffffff;
+  stroke-width: 1.6;
+}
+
+.bolt-core.fork {
+  stroke-width: 1;
+}
+
+/* Strike, flicker off, re-strike, gone */
+@keyframes bolt-strike {
+  0% { opacity: 1; }
+  30% { opacity: 0.15; }
+  45% { opacity: 1; }
+  75% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+
+/* Surge bolts: thicker, hotter, linger a touch longer */
+.bolt.big {
+  filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 12px var(--accent-color)) drop-shadow(0 0 28px var(--accent-color));
+}
+.bolt.big .bolt-glow { stroke-width: 7; opacity: 0.6; }
+.bolt.big .bolt-core { stroke-width: 2.6; }
+.bolt.big .bolt-core.fork { stroke-width: 1.4; }

@@ -1,0 +1,1951 @@
+import express from 'express';
+import cors from 'cors';
+import sqlite3 from 'sqlite3';
+import { open } from 'sqlite';
+import jwt from 'jsonwebtoken';
+import bcryptjs from 'bcryptjs';
+import cron from 'node-cron';
+import axios from 'axios';
+import crypto from 'crypto';
+import { mkdirSync } from 'fs';
+import { fetchSecurityEvents } from './security-feeds.js';
+import { ensureSchema, DEFAULT_THEME } from './init-db.js';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+// Set timezone to Eastern
+process.env.TZ = 'America/New_York';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET must be set in production');
+}
+const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret';
+
+let db;
+
+async function initDb() {
+  mkdirSync('./data', { recursive: true }); // git-ignored, so a fresh clone doesn't have it
+  db = await open({
+    filename: './data/incidents.db',
+    driver: sqlite3.Database
+  });
+  db.configure('busyTimeout', 3000);
+  await ensureSchema(db);
+
+  // Comprehensive schema migration - check and add missing columns
+  const migrations = [
+    { table: 'users', column: 'can_reset', definition: 'BOOLEAN DEFAULT 1' },
+    { table: 'counters', column: 'slug', definition: 'TEXT' },
+    { table: 'counters', column: 'subtitle', definition: 'TEXT' },
+    { table: 'counters', column: 'incident_type', definition: 'TEXT' },
+    { table: 'counters', column: 'theme_name', definition: 'TEXT' },
+    { table: 'counters', column: 'links', definition: "TEXT DEFAULT '[]'" },
+    { table: 'counters', column: 'is_public', definition: 'BOOLEAN DEFAULT 1' },
+    { table: 'counters', column: 'longest_streak', definition: 'INTEGER' },
+    { table: 'counters', column: 'longest_streak_ended', definition: 'TEXT' },
+    { table: 'reset_history', column: 'prev_state', definition: 'TEXT' },
+    { table: 'users', column: 'can_edit_settings', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'users', column: 'password_changed_at', definition: 'TEXT' },
+    { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
+    { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
+    { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
+    { table: 'global_settings', column: 'ticker_speed', definition: 'INTEGER DEFAULT 100' },
+    { table: 'global_settings', column: 'ticker_title', definition: "TEXT DEFAULT 'SECURITY EVENTS FEED'" },
+    { table: 'global_settings', column: 'timezone', definition: 'TEXT DEFAULT "America/New_York"' },
+    { table: 'global_settings', column: 'quick_links', definition: 'TEXT' },
+    { table: 'global_settings', column: 'isc_level', definition: 'TEXT' },
+    { table: 'global_settings', column: 'isc_checked_at', definition: 'TEXT' },
+    { table: 'global_settings', column: 'theme_rotate_enabled', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'theme_rotate_minutes', definition: 'INTEGER DEFAULT 60' },
+    { table: 'global_settings', column: 'theme_rotate_pool', definition: "TEXT DEFAULT 'all'" },
+    { table: 'global_settings', column: 'theme_rotated_at', definition: 'TEXT' },
+    { table: 'global_settings', column: 'status_page_1_url', definition: 'TEXT' },
+    { table: 'global_settings', column: 'status_page_1_enabled', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'status_page_1_label', definition: 'TEXT DEFAULT "STATUS PAGE"' },
+    { table: 'global_settings', column: 'status_page_2_url', definition: 'TEXT' },
+    { table: 'global_settings', column: 'status_page_2_enabled', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'status_page_2_label', definition: 'TEXT DEFAULT "STATUS PAGE 2"' },
+    { table: 'global_settings', column: 'status_page_3_url', definition: 'TEXT' },
+    { table: 'global_settings', column: 'status_page_3_enabled', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'status_page_3_label', definition: 'TEXT DEFAULT "STATUS PAGE 3"' },
+    { table: 'global_settings', column: 'background_pulse_enabled', definition: 'BOOLEAN DEFAULT 1' },
+    { table: 'global_settings', column: 'incident_font_size', definition: 'INTEGER DEFAULT 2' },
+  ];
+
+  // Ensure action_log table exists
+  try {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS action_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        action TEXT NOT NULL,
+        details TEXT,
+        ip_address TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+      );
+    `);
+    console.log('✓ action_log table ready');
+  } catch (err) {
+    console.error('action_log table error:', err.message);
+  }
+
+  for (const migration of migrations) {
+    try {
+      const columns = await db.all(`PRAGMA table_info(${migration.table})`);
+      const exists = columns.some(col => col.name === migration.column);
+      if (!exists) {
+        await db.run(`ALTER TABLE ${migration.table} ADD COLUMN ${migration.column} ${migration.definition}`);
+        console.log(`✓ Added ${migration.column} to ${migration.table}`);
+      }
+    } catch (err) {
+      console.error(`Migration error for ${migration.table}.${migration.column}:`, err.message);
+    }
+  }
+
+  await db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_counters_slug ON counters(slug)');
+  // Give pre-existing user trackers a public link name
+  for (const c of await db.all('SELECT id, name FROM counters WHERE slug IS NULL AND is_global = 0')) {
+    await db.run('UPDATE counters SET slug = ? WHERE id = ?', [await uniqueSlug(slugify(c.name)), c.id]);
+  }
+
+  // First start (or an install from before the links list): keep any old status-page links and
+  // add the starter links. Admins edit the list from the gear menu afterwards.
+  const gs = await db.get('SELECT * FROM global_settings WHERE id = 1');
+  if (gs && gs.quick_links == null) {
+    const links = globalLinks(gs);
+    for (const starter of STARTER_LINKS) {
+      if (!links.some(l => l.url === starter.url)) links.push(starter);
+    }
+    await db.run('UPDATE global_settings SET quick_links = ? WHERE id = 1', [JSON.stringify(links)]);
+    console.log(`✓ Links list seeded (${links.length})`);
+  }
+
+  // Work out the longest streak for trackers that predate the column, from their reset history
+  for (const c of await db.all('SELECT id, created_at, days_since FROM counters WHERE longest_streak IS NULL')) {
+    const resets = await db.all('SELECT reset_at FROM reset_history WHERE counter_id = ? ORDER BY reset_at', [c.id]);
+    let best = 0, bestEnded = null, prev = c.created_at;
+    for (const r of resets) {
+      const len = prev ? sixAmBoundariesBetween(fromSqliteUtc(prev), fromSqliteUtc(r.reset_at)) : 0;
+      if (len > best) { best = len; bestEnded = r.reset_at; }
+      prev = r.reset_at;
+    }
+    await db.run('UPDATE counters SET longest_streak = ?, longest_streak_ended = ? WHERE id = ?', [best, bestEnded, c.id]);
+  }
+
+  // Ensure reset_history table exists
+  try {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS reset_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        counter_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        reason TEXT,
+        reset_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (counter_id) REFERENCES counters(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+    `);
+    console.log('✓ reset_history table ready');
+  } catch (err) {
+    console.error('reset_history table error:', err.message);
+  }
+
+  // Add URL column to security_events if missing
+  try {
+    const columns = await db.all(`PRAGMA table_info(security_events)`);
+    const hasUrl = columns.some(col => col.name === 'url');
+    if (!hasUrl) {
+      await db.run(`ALTER TABLE security_events ADD COLUMN url TEXT`);
+      console.log('✓ Added url column to security_events');
+    }
+  } catch (err) {
+    console.error('security_events url migration error:', err.message);
+  }
+}
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Serve static client files
+app.use(express.static(join(__dirname, '../client/dist')));
+
+// Helper to get client IP
+// Fly's proxy sets Fly-Client-IP and overwrites any client-sent value; X-Forwarded-For is client-spoofable
+const getClientIp = (req) => {
+  const ip = req.headers['fly-client-ip'] || req.socket.remoteAddress || '';
+  return ip.replace(/^::ffff:/, '');
+};
+
+// Helper to log actions
+const logAction = async (userId, action, details, ipAddress) => {
+  try {
+    await db.run(
+      'INSERT INTO action_log (user_id, action, details, ip_address) VALUES (?, ?, ?, ?)',
+      [userId || null, action, details || null, ipAddress]
+    );
+  } catch (err) {
+    console.error('Failed to log action:', err);
+  }
+};
+
+const toSessionUser = (row) => ({
+  id: row.id,
+  username: row.username,
+  isAdmin: !!row.is_admin,
+  canReset: !!row.is_admin || !!row.can_reset,
+  canEditSettings: !!row.is_admin || !!row.can_edit_settings
+});
+
+// Permissions are re-read from the DB on every request so demotions/deletions take effect immediately
+const authenticateToken = async (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  // API keys (dsli_...) sent as a Bearer token are handled by the /api/v1 routes, not as sessions
+  if (!token || token.startsWith('dsli_')) return next();
+
+  let payload;
+  try {
+    payload = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return res.status(401).json({ error: 'Session expired' });
+  }
+  const row = await db.get('SELECT * FROM users WHERE id = ?', [payload.id]);
+  if (!row) return res.status(401).json({ error: 'Session expired' });
+  // Sessions from before a password change are signed out
+  if (row.password_changed_at && payload.iat < Math.floor(fromSqliteUtc(row.password_changed_at).getTime() / 1000)) {
+    return res.status(401).json({ error: 'Session expired' });
+  }
+  req.user = toSessionUser(row);
+  next();
+};
+
+app.use('/api', authenticateToken);
+
+// Sessions last 30 days and renew on every visit, so regular users never get bumped out
+const SESSION_TTL = '30d';
+const signSession = (userId) => jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: SESSION_TTL });
+
+// Cheap endpoint for the keep-awake ping and uptime checks
+app.get('/api/health', (req, res) => res.json({ ok: true, awakeWindow: isWeekdayEastern() }));
+
+const MIN_PASSWORD_LENGTH = 14;
+const passwordProblem = (pw) => {
+  if (typeof pw !== 'string' || pw.length < MIN_PASSWORD_LENGTH) return `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
+  if (pw.length > 200) return 'Password is too long';
+  return null;
+};
+
+async function setPassword(userId, password) {
+  await db.run('UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?',
+    [await bcryptjs.hash(password, 10), toSqliteUtc(new Date()), userId]);
+}
+
+// Change your own password (needs the current one); returns a fresh session token
+app.post('/api/me/password', async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Not logged in' });
+    const { current, next } = req.body || {};
+    const row = await db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (!await bcryptjs.compare(String(current || ''), row.password_hash)) {
+      await logAction(req.user.id, 'PASSWORD_CHANGE_FAILED', 'Wrong current password', getClientIp(req));
+      return res.status(400).json({ error: 'Current password is incorrect' });
+    }
+    const problem = passwordProblem(next);
+    if (problem) return res.status(400).json({ error: problem });
+    if (await bcryptjs.compare(next, row.password_hash)) {
+      return res.status(400).json({ error: 'New password must be different' });
+    }
+    await setPassword(req.user.id, next);
+    await logAction(req.user.id, 'PASSWORD_CHANGED', 'Changed own password', getClientIp(req));
+    res.json({ success: true, token: signSession(req.user.id) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to change password' });
+  }
+});
+
+app.get('/api/me', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Not logged in' });
+  res.json({ ...req.user, token: signSession(req.user.id) });
+});
+
+const isSafeUrl = (url) => !url || /^https?:\/\//i.test(url);
+
+const canManageFeeds = async (user, counterId) => {
+  if (!user) return false;
+  const counter = await db.get('SELECT * FROM counters WHERE id = ?', [counterId]);
+  if (!counter) return false;
+  if (counter.is_global) return user.canEditSettings;
+  if (user.isAdmin || counter.user_id === user.id) return true;
+  const link = await db.get(
+    'SELECT can_manage_feeds FROM counter_users WHERE counter_id = ? AND user_id = ?',
+    [counterId, user.id]
+  );
+  return !!link?.can_manage_feeds;
+};
+
+// Helper to check if IP is from USA
+// Site details that come from the environment rather than the database
+const siteConfig = () => ({
+  footer_text: process.env.FOOTER_TEXT || '',
+  default_theme: DEFAULT_THEME
+});
+
+// Optional sign-in restriction by country: LOGIN_COUNTRIES=US or US,CA (ISO codes). Unset = anywhere.
+const loginCountries = () => String(process.env.LOGIN_COUNTRIES || '')
+  .split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
+
+const loginAllowedFrom = async (ipAddress) => {
+  const allowed = loginCountries();
+  if (!allowed.length) return true;
+  // Allow private/localhost IPs for development
+  if (process.env.NODE_ENV !== 'production' &&
+      (ipAddress === '::1' || ipAddress === '127.0.0.1' || ipAddress.startsWith('192.168.') || ipAddress.startsWith('10.'))) {
+    return true;
+  }
+
+  try {
+    // Use a free GeoIP API to check country
+    const response = await axios.get(`https://ipapi.co/${ipAddress}/json/`, { timeout: 5000 });
+    const country = response.data?.country_code;
+    console.log(`[GeoIP] IP ${ipAddress} - Country: ${country}`);
+    return allowed.includes(String(country || '').toUpperCase());
+  } catch (err) {
+    console.error(`[GeoIP] Lookup failed for ${ipAddress}:`, err.message);
+    // If the lookup service is down, allow the sign-in rather than lock everyone out
+    return true;
+  }
+};
+
+app.post('/api/login', async (req, res) => {
+  try {
+    const clientIp = getClientIp(req);
+    const { username, password } = req.body;
+    // Country check first so a blocked caller can't learn whether the password was right
+    if (!await loginAllowedFrom(clientIp)) {
+      const where = loginCountries().join(', ');
+      await logAction(null, 'LOGIN_DENIED_GEO', `Login attempt for ${username} from outside ${where}`, clientIp);
+      return res.status(403).json({ error: `Access restricted to ${where} only` });
+    }
+
+    const user = await db.get('SELECT * FROM users WHERE username = ?', [username]);
+    if (!user || !await bcryptjs.compare(password || '', user.password_hash)) {
+      await logAction(null, 'LOGIN_FAILED', `Invalid credentials for ${username}`, clientIp);
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const token = signSession(user.id);
+    await logAction(user.id, 'LOGIN_SUCCESS', `Logged in from ${clientIp}`, clientIp);
+    res.json({ token, user: toSessionUser(user), ip: clientIp });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Theme endpoints
+app.get('/api/themes', async (req, res) => {
+  try {
+    const themes = await db.all('SELECT * FROM themes ORDER BY name COLLATE NOCASE');
+    res.json(themes);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Random theme rotation: checked lazily whenever someone asks for the theme, so it also
+// works when the machine has been asleep. Picks a different theme from the chosen pool.
+const ROTATE_MINUTES = [5, 15, 30, 60, 180, 360, 720, 1440];
+async function maybeRotateTheme(force = false) {
+  const gs = await db.get('SELECT active_theme, theme_rotate_enabled, theme_rotate_minutes, theme_rotate_pool, theme_rotated_at FROM global_settings WHERE id = 1');
+  if (!gs || (!force && !gs.theme_rotate_enabled)) return false;
+  const minutes = gs.theme_rotate_minutes || 60;
+  const last = gs.theme_rotated_at ? fromSqliteUtc(gs.theme_rotated_at).getTime() : 0;
+  if (!force && Date.now() - last < minutes * 60 * 1000) return false;
+  const pool = gs.theme_rotate_pool && gs.theme_rotate_pool !== 'all'
+    ? await db.all('SELECT name FROM themes WHERE category = ? AND name != ?', [gs.theme_rotate_pool, gs.active_theme || ''])
+    : await db.all('SELECT name FROM themes WHERE name != ?', [gs.active_theme || '']);
+  if (!pool.length) return false;
+  const next = pool[Math.floor(Math.random() * pool.length)].name;
+  await db.run('UPDATE global_settings SET active_theme = ?, theme_rotated_at = ? WHERE id = 1', [next, toSqliteUtc(new Date())]);
+  return true;
+}
+
+app.get('/api/global-theme', async (req, res) => {
+  try {
+    await maybeRotateTheme().catch(err => console.error('Theme rotation failed:', err.message));
+    const settings = await db.get('SELECT active_theme FROM global_settings WHERE id = 1');
+    if (!settings || !settings.active_theme) {
+      return res.status(500).json({ error: 'No theme configured' });
+    }
+    const theme = await db.get('SELECT * FROM themes WHERE name = ?', [settings.active_theme])
+      || await db.get('SELECT * FROM themes WHERE name = ?', [DEFAULT_THEME]);
+    if (!theme) {
+      return res.status(500).json({ error: 'Theme not found' });
+    }
+    res.json(theme);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/global-theme', async (req, res) => {
+  try {
+    if (!req.user?.canEditSettings) {
+      return res.status(403).json({ error: 'Settings permission required' });
+    }
+
+    const { themeName } = req.body;
+    if (!await db.get('SELECT 1 FROM themes WHERE name = ?', [themeName])) {
+      return res.status(400).json({ error: 'Unknown theme' });
+    }
+    // A manual pick restarts the rotation timer so it stays up for a full interval
+    await db.run('UPDATE global_settings SET active_theme = ?, theme_rotated_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1', [themeName, toSqliteUtc(new Date())]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/theme-rotation', async (req, res) => {
+  try {
+    if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
+    const { enabled, minutes, pool, shuffleNow } = req.body;
+    const updates = {};
+    if (enabled !== undefined) updates.theme_rotate_enabled = enabled ? 1 : 0;
+    if (minutes !== undefined) {
+      if (!ROTATE_MINUTES.includes(Number(minutes))) return res.status(400).json({ error: 'Unsupported interval' });
+      updates.theme_rotate_minutes = Number(minutes);
+    }
+    if (pool !== undefined) {
+      if (pool !== 'all' && !await db.get('SELECT 1 FROM themes WHERE category = ?', [pool])) {
+        return res.status(400).json({ error: 'Unknown theme group' });
+      }
+      updates.theme_rotate_pool = pool;
+    }
+    // Turning rotation on starts the clock now rather than switching instantly
+    if (updates.theme_rotate_enabled === 1) updates.theme_rotated_at = toSqliteUtc(new Date());
+    const cols = Object.keys(updates);
+    if (cols.length) {
+      await db.run(`UPDATE global_settings SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = 1`, Object.values(updates));
+    }
+    if (shuffleNow) await maybeRotateTheme(true);
+    await logAction(req.user.id, 'THEME_ROTATION', JSON.stringify(req.body), getClientIp(req));
+    const gs = await db.get('SELECT active_theme, theme_rotate_enabled, theme_rotate_minutes, theme_rotate_pool, theme_rotated_at FROM global_settings WHERE id = 1');
+    res.json(gs);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update theme rotation' });
+  }
+});
+
+app.get('/api/my-theme', async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.json({ theme: null });
+    }
+
+    const pref = await db.get('SELECT theme_name FROM user_theme_preferences WHERE user_id = ?', [req.user.id]);
+    if (!pref) {
+      return res.json({ theme: null });
+    }
+
+    const theme = await db.get('SELECT * FROM themes WHERE name = ?', [pref.theme_name]);
+    res.json({ theme });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/my-theme', async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.status(403).json({ error: 'Must be logged in' });
+    }
+
+    const { themeName } = req.body;
+    await db.run(
+      'INSERT OR REPLACE INTO user_theme_preferences (user_id, theme_name) VALUES (?, ?)',
+      [req.user.id, themeName]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Settings endpoints
+app.get('/api/global-settings', async (req, res) => {
+  try {
+    const settings = await db.get('SELECT * FROM global_settings WHERE id = 1');
+    res.json(settings ? { ...settings, links: globalLinks(settings), ...siteConfig() } : siteConfig());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const MAX_GLOBAL_LINKS = 12;
+const STARTER_LINKS = [
+  { label: 'CISA KEV', url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog' },
+  { label: 'TLDR CVEs', url: 'https://tldrcve.com/cves' }
+];
+
+// Main tracker links; older installs kept up to 3 in the status_page_* columns
+function globalLinks(settings) {
+  if (settings.quick_links) return parseLinks(settings.quick_links);
+  return [1, 2, 3]
+    .filter(n => settings[`status_page_${n}_enabled`] && settings[`status_page_${n}_url`])
+    .map(n => ({ label: settings[`status_page_${n}_label`] || 'STATUS PAGE', url: settings[`status_page_${n}_url`] }));
+}
+
+// Links are shown to everyone in the menu, but only admins can change them
+app.put('/api/global-links', async (req, res) => {
+  try {
+    if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+    const { links } = req.body;
+    if (!Array.isArray(links) || links.length > MAX_GLOBAL_LINKS) {
+      return res.status(400).json({ error: `Up to ${MAX_GLOBAL_LINKS} links allowed` });
+    }
+    const clean = links
+      .map(l => ({ label: String(l?.label || '').trim().slice(0, 40), url: String(l?.url || '').trim() }))
+      .filter(l => l.url);
+    if (clean.some(l => !/^https?:\/\//i.test(l.url))) {
+      return res.status(400).json({ error: 'Links must start with http:// or https://' });
+    }
+    const saved = clean.map(l => ({ ...l, label: l.label || 'LINK' }));
+    await db.run('UPDATE global_settings SET quick_links = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1', [JSON.stringify(saved)]);
+    await logAction(req.user.id, 'LINKS_CHANGED', `${saved.length} link(s)`, getClientIp(req));
+    res.json({ links: saved });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save links' });
+  }
+});
+
+app.post('/api/global-settings', async (req, res) => {
+  try {
+    if (!req.user?.canEditSettings) {
+      return res.status(403).json({ error: 'Settings permission required' });
+    }
+    if ((req.body.status_pages || []).some(p => !isSafeUrl(p?.url))) {
+      return res.status(400).json({ error: 'Status page URLs must start with http:// or https://' });
+    }
+
+    const clientIp = getClientIp(req);
+    const {
+      tracker_name,
+      tracker_subtitle,
+      incident_type,
+      ticker_speed,
+      timezone,
+      status_pages,
+      background_pulse_enabled,
+      incident_font_size,
+      ticker_title
+    } = req.body;
+
+    let query = 'UPDATE global_settings SET tracker_name = ?, tracker_subtitle = ?, incident_type = ?, ticker_speed = ?, timezone = ?, background_pulse_enabled = ?, incident_font_size = ?';
+    let params = [
+      tracker_name,
+      tracker_subtitle,
+      incident_type || 'Major Cyber Security Event',
+      ticker_speed || 100,
+      timezone || 'America/New_York',
+      background_pulse_enabled !== undefined ? (background_pulse_enabled ? 1 : 0) : 1,
+      incident_font_size || 2
+    ];
+
+    // Name shown above the security-events ticker; blank goes back to the default
+    if (ticker_title !== undefined) {
+      query += ', ticker_title = ?';
+      params.push(String(ticker_title || '').trim().slice(0, 40) || 'SECURITY EVENTS FEED');
+    }
+
+    if (status_pages) {
+      query += ', status_page_1_url = ?, status_page_1_enabled = ?, status_page_1_label = ?';
+      query += ', status_page_2_url = ?, status_page_2_enabled = ?, status_page_2_label = ?';
+      query += ', status_page_3_url = ?, status_page_3_enabled = ?, status_page_3_label = ?';
+
+      params.push(
+        status_pages[0]?.url || null,
+        status_pages[0]?.enabled ? 1 : 0,
+        status_pages[0]?.label || 'STATUS PAGE',
+        status_pages[1]?.url || null,
+        status_pages[1]?.enabled ? 1 : 0,
+        status_pages[1]?.label || 'STATUS PAGE 2',
+        status_pages[2]?.url || null,
+        status_pages[2]?.enabled ? 1 : 0,
+        status_pages[2]?.label || 'STATUS PAGE 3'
+      );
+    }
+
+    query += ', updated_at = CURRENT_TIMESTAMP WHERE id = 1';
+    await db.run(query, params);
+    await logAction(req.user.id, 'SETTINGS_CHANGED', 'Admin updated global settings', clientIp);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Counter endpoints
+app.get('/api/global-counter', async (req, res) => {
+  try {
+    await ensureIncrements();
+    const counter = await db.get('SELECT * FROM counters WHERE is_global = 1');
+    res.json(counter);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const MAX_TRACKERS_PER_USER = 10;
+const MAX_TRACKER_LINKS = 3;
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+
+const slugify = (text) => String(text || '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'tracker';
+
+async function uniqueSlug(base) {
+  let slug = base;
+  while (await db.get('SELECT 1 FROM counters WHERE slug = ?', [slug])) {
+    slug = `${base}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+  return slug;
+}
+
+const parseLinks = (raw) => {
+  try { return JSON.parse(raw || '[]'); } catch { return []; }
+};
+
+// Public-facing shape of a tracker; owner-only fields added when `full`
+async function trackerView(counter, full = false) {
+  const theme = counter.theme_name
+    ? await db.get('SELECT * FROM themes WHERE name = ?', [counter.theme_name])
+    : null;
+  const view = {
+    id: counter.id,
+    slug: counter.slug,
+    name: counter.name,
+    subtitle: counter.subtitle || '',
+    incident_type: counter.incident_type || 'Incident',
+    days_since: counter.days_since,
+    last_reset_time: counter.last_reset_time,
+    longest_streak: counter.longest_streak || 0,
+    longest_streak_ended: counter.longest_streak_ended,
+    links: parseLinks(counter.links),
+    theme
+  };
+  if (full) Object.assign(view, { is_public: !!counter.is_public, theme_name: counter.theme_name, created_at: counter.created_at });
+  return view;
+}
+
+const canEditTracker = (user, counter) =>
+  !!user && !counter.is_global && (user.isAdmin || counter.user_id === user.id);
+
+app.get('/api/my-counters', async (req, res) => {
+  try {
+    await ensureIncrements();
+    if (!req.user) return res.json([]);
+    const counters = await db.all(
+      'SELECT * FROM counters WHERE user_id = ? AND is_global = 0 ORDER BY created_at DESC',
+      [req.user.id]
+    );
+    res.json(await Promise.all(counters.map(c => trackerView(c, true))));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load trackers' });
+  }
+});
+
+app.post('/api/counters', async (req, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Must be logged in' });
+
+    const name = String(req.body.name || '').trim().slice(0, 80);
+    if (!name) return res.status(400).json({ error: 'Tracker name required' });
+
+    if (!req.user.isAdmin) {
+      const { count } = await db.get('SELECT COUNT(*) AS count FROM counters WHERE user_id = ? AND is_global = 0', [req.user.id]);
+      if (count >= MAX_TRACKERS_PER_USER) {
+        return res.status(400).json({ error: `Limit of ${MAX_TRACKERS_PER_USER} trackers reached` });
+      }
+    }
+
+    const slug = await uniqueSlug(slugify(name));
+    const result = await db.run(
+      `INSERT INTO counters (user_id, name, slug, subtitle, incident_type, theme_name, links, is_public, days_since, is_global)
+       VALUES (?, ?, ?, ?, ?, ?, '[]', 1, 0, 0)`,
+      [req.user.id, name, slug, String(req.body.subtitle || '').slice(0, 120),
+       String(req.body.incident_type || 'Incident').slice(0, 80), DEFAULT_THEME]
+    );
+    await logAction(req.user.id, 'TRACKER_CREATED', `${name} (/t/${slug})`, getClientIp(req));
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [result.lastID]);
+    res.json(await trackerView(counter, true));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create tracker' });
+  }
+});
+
+app.put('/api/counter/:id', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter) return res.status(404).json({ error: 'Tracker not found' });
+    if (!canEditTracker(req.user, counter)) return res.status(403).json({ error: 'Not your tracker' });
+
+    const updates = {};
+    const { name, subtitle, incident_type, theme_name, links, is_public, slug } = req.body;
+    if (name !== undefined) {
+      if (!String(name).trim()) return res.status(400).json({ error: 'Tracker name required' });
+      updates.name = String(name).trim().slice(0, 80);
+    }
+    if (subtitle !== undefined) updates.subtitle = String(subtitle).slice(0, 120);
+    if (incident_type !== undefined) updates.incident_type = String(incident_type).slice(0, 80);
+    if (is_public !== undefined) updates.is_public = is_public ? 1 : 0;
+    if (theme_name !== undefined) {
+      if (!await db.get('SELECT 1 FROM themes WHERE name = ?', [theme_name])) {
+        return res.status(400).json({ error: 'Unknown theme' });
+      }
+      updates.theme_name = theme_name;
+    }
+    if (slug !== undefined && slug !== counter.slug) {
+      if (!SLUG_RE.test(slug)) {
+        return res.status(400).json({ error: 'Link name must be 3-40 lowercase letters, numbers or dashes' });
+      }
+      if (await db.get('SELECT 1 FROM counters WHERE slug = ? AND id != ?', [slug, counter.id])) {
+        return res.status(400).json({ error: 'That link name is taken' });
+      }
+      updates.slug = slug;
+    }
+    if (links !== undefined) {
+      if (!Array.isArray(links) || links.length > MAX_TRACKER_LINKS) {
+        return res.status(400).json({ error: `Up to ${MAX_TRACKER_LINKS} links allowed` });
+      }
+      const clean = links
+        .map(l => ({ label: String(l?.label || '').trim().slice(0, 40), url: String(l?.url || '').trim() }))
+        .filter(l => l.url);
+      if (clean.some(l => !isSafeUrl(l.url))) {
+        return res.status(400).json({ error: 'Links must start with http:// or https://' });
+      }
+      updates.links = JSON.stringify(clean.map(l => ({ ...l, label: l.label || 'STATUS' })));
+    }
+
+    const cols = Object.keys(updates);
+    if (cols.length) {
+      await db.run(`UPDATE counters SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`, [...Object.values(updates), counter.id]);
+      await logAction(req.user.id, 'TRACKER_UPDATED', `${updates.name || counter.name}: ${cols.join(', ')}`, getClientIp(req));
+    }
+    res.json(await trackerView(await db.get('SELECT * FROM counters WHERE id = ?', [counter.id]), true));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update tracker' });
+  }
+});
+
+// Public tracker page data
+app.get('/api/t/:slug', async (req, res) => {
+  try {
+    await ensureIncrements();
+    const counter = await db.get('SELECT * FROM counters WHERE slug = ? AND is_global = 0', [req.params.slug]);
+    if (!counter || (!counter.is_public && !canEditTracker(req.user, counter))) {
+      return res.status(404).json({ error: 'Tracker not found' });
+    }
+    res.json(await trackerView(counter, canEditTracker(req.user, counter)));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load tracker' });
+  }
+});
+
+app.get('/api/counter/:id', async (req, res) => {
+  try {
+    await ensureIncrements();
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter || (!counter.is_global && !counter.is_public && !canEditTracker(req.user, counter))) {
+      return res.status(404).json({ error: 'Tracker not found' });
+    }
+    res.json(counter.is_global ? counter : await trackerView(counter, canEditTracker(req.user, counter)));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load tracker' });
+  }
+});
+
+app.post('/api/counter/:id/increment', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter) {
+      return res.status(404).json({ error: 'Counter not found' });
+    }
+
+    // Only admins can manually increment
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    await db.run(
+      'UPDATE counters SET days_since = days_since + 1, last_auto_increment = CURRENT_TIMESTAMP WHERE id = ?',
+      [req.params.id]
+    );
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/counter/:id/reset', async (req, res) => {
+  try {
+    // Handle global counter (id = null or null string)
+    let counterId = req.params.id;
+    if (counterId === 'null' || counterId === null) {
+      const globalCounter = await db.get('SELECT * FROM counters WHERE is_global = 1');
+      if (!globalCounter) {
+        return res.status(404).json({ error: 'Global counter not found' });
+      }
+      counterId = globalCounter.id;
+    }
+
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [counterId]);
+    if (!counter) {
+      return res.status(404).json({ error: 'Counter not found' });
+    }
+
+    if (!await canResetCounter(req.user, counter)) {
+      return res.status(403).json({ error: 'Not authorized to reset this counter' });
+    }
+
+    const reason = String(req.body.reason || '').trim().slice(0, 500) || 'No reason provided';
+    await performReset(counter, req.user.id, reason);
+    await logAction(req.user.id, 'RESET', `${counter.name}: ${reason}`, getClientIp(req));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/counter/:id', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter) {
+      return res.status(404).json({ error: 'Counter not found' });
+    }
+
+    // Can't delete global counter
+    if (counter.is_global) {
+      return res.status(403).json({ error: 'Cannot delete global counter' });
+    }
+
+    // Check permissions
+    if (!req.user || (!req.user.isAdmin && counter.user_id !== req.user.id)) {
+      return res.status(403).json({ error: 'Not authorized to delete this counter' });
+    }
+
+    // SQLite doesn't enforce the foreign keys here, so clean up dependents explicitly
+    for (const table of ['api_tokens', 'counter_feeds', 'reset_history', 'counter_users']) {
+      await db.run(`DELETE FROM ${table} WHERE counter_id = ?`, [counter.id]).catch(() => {});
+    }
+    await db.run('DELETE FROM counters WHERE id = ?', [counter.id]);
+    await logAction(req.user.id, 'TRACKER_DELETED', counter.name, getClientIp(req));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Security events endpoints
+app.get('/api/security-events', async (req, res) => {
+  try {
+    const events = await db.all(
+      'SELECT * FROM security_events ORDER BY fetched_at DESC LIMIT 50'
+    );
+    res.json(events);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Reset history endpoints
+app.get('/api/counter/:id/history', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter || (!counter.is_global && !counter.is_public && !canEditTracker(req.user, counter))) {
+      return res.status(404).json({ error: 'Counter not found' });
+    }
+
+    const history = await db.all(
+      `SELECT rh.*, u.username FROM reset_history rh
+       LEFT JOIN users u ON rh.user_id = u.id
+       WHERE rh.counter_id = ?
+       ORDER BY rh.reset_at DESC`,
+      [req.params.id]
+    );
+    const entries = history.map(({ prev_state, ...rest }) => rest);
+    res.json({
+      entries: req.user ? entries : entries.map(({ username, user_id, ...rest }) => rest),
+      can_undo: await canResetCounter(req.user, counter),
+      can_clear_record: !!req.user && (counter.is_global ? req.user.isAdmin : canEditTracker(req.user, counter)),
+      longest_streak: counter.longest_streak || 0
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Undo an accidental reset: removes the latest history entry and puts the count back,
+// including the days that have ticked over since
+app.delete('/api/counter/:id/history/:entryId', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter) return res.status(404).json({ error: 'Counter not found' });
+    if (!await canResetCounter(req.user, counter)) {
+      return res.status(403).json({ error: 'Reset permission required' });
+    }
+    const history = await db.all('SELECT * FROM reset_history WHERE counter_id = ? ORDER BY reset_at DESC, id DESC LIMIT 2', [counter.id]);
+    const entry = history[0];
+    if (!entry || String(entry.id) !== String(req.params.entryId)) {
+      return res.status(400).json({ error: 'Only the most recent reset can be undone' });
+    }
+
+    let prev = null;
+    try { prev = JSON.parse(entry.prev_state || 'null'); } catch { prev = null; }
+    if (!prev) {
+      // Older entries have no snapshot: rebuild it from the reset before this one
+      const before = history[1]?.reset_at || null;
+      const start = before || counter.created_at;
+      prev = {
+        days_since: start ? sixAmBoundariesBetween(fromSqliteUtc(start), fromSqliteUtc(entry.reset_at)) : 0,
+        last_reset_time: before,
+        longest_streak: counter.longest_streak || 0,
+        longest_streak_ended: counter.longest_streak_ended
+      };
+    }
+
+    // Days counted since the reset carry over on top of the restored count
+    await db.run(
+      `UPDATE counters SET days_since = ?, last_reset_time = ?, longest_streak = ?, longest_streak_ended = ? WHERE id = ?`,
+      [prev.days_since + (counter.days_since || 0), prev.last_reset_time, prev.longest_streak, prev.longest_streak_ended, counter.id]
+    );
+    await db.run('DELETE FROM reset_history WHERE id = ?', [entry.id]);
+    await logAction(req.user.id, 'RESET_UNDONE', `${counter.name}: "${entry.reason}"`, getClientIp(req));
+    res.json({ success: true, days_since: prev.days_since + (counter.days_since || 0) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to undo reset' });
+  }
+});
+
+// Clear a tracker's longest-streak record (main tracker: admins only)
+app.post('/api/counter/:id/streak/clear', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!counter) return res.status(404).json({ error: 'Counter not found' });
+    const allowed = req.user && (counter.is_global ? req.user.isAdmin : canEditTracker(req.user, counter));
+    if (!allowed) return res.status(403).json({ error: 'Admin access required' });
+    await db.run('UPDATE counters SET longest_streak = 0, longest_streak_ended = NULL WHERE id = ?', [counter.id]);
+    await logAction(req.user.id, 'STREAK_CLEARED', counter.name, getClientIp(req));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to clear record' });
+  }
+});
+
+// User management endpoints (admin only)
+app.get('/api/users', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const users = await db.all('SELECT id, username, is_admin, can_reset, can_edit_settings, created_at FROM users ORDER BY created_at DESC');
+    res.json(users);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/users', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const { username, password, is_admin, can_reset, can_edit_settings } = req.body;
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and password required' });
+    }
+    if (passwordProblem(password)) {
+      return res.status(400).json({ error: passwordProblem(password) });
+    }
+    if (await db.get('SELECT 1 FROM users WHERE username = ?', [username])) {
+      return res.status(400).json({ error: 'Username already exists' });
+    }
+
+    const hashedPassword = await bcryptjs.hash(password, 10);
+    await db.run(
+      'INSERT INTO users (username, password_hash, is_admin, can_reset, can_edit_settings) VALUES (?, ?, ?, ?, ?)',
+      [username, hashedPassword, is_admin ? 1 : 0, can_reset === false ? 0 : 1, can_edit_settings ? 1 : 0]
+    );
+    await logAction(req.user.id, 'USER_CREATED',
+      `Created ${username} (${is_admin ? 'admin' : [can_reset !== false && 'reset', can_edit_settings && 'settings'].filter(Boolean).join('+') || 'view only'})`,
+      getClientIp(req));
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create user' });
+  }
+});
+
+app.put('/api/users/:id', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const target = await db.get('SELECT id, username FROM users WHERE id = ?', [req.params.id]);
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const { password } = req.body;
+    if (password !== undefined) {
+      if (passwordProblem(password)) return res.status(400).json({ error: passwordProblem(password) });
+      if (target.id === req.user.id) {
+        return res.status(400).json({ error: 'Use My Account to change your own password' });
+      }
+      await setPassword(target.id, password);
+      await logAction(req.user.id, 'PASSWORD_RESET', `Set a new password for ${target.username}`, getClientIp(req));
+    }
+    for (const field of ['is_admin', 'can_reset', 'can_edit_settings']) {
+      if (req.body[field] === undefined) continue;
+      if (field === 'is_admin' && !req.body[field] && req.user.id === parseInt(req.params.id)) {
+        return res.status(400).json({ error: 'Cannot remove your own admin rights' });
+      }
+      await db.run(`UPDATE users SET ${field} = ? WHERE id = ?`, [req.body[field] ? 1 : 0, req.params.id]);
+    }
+    await logAction(req.user.id, 'USER_UPDATED', `Updated user #${req.params.id}`, getClientIp(req));
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/users/:id', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    // Prevent deleting yourself
+    if (req.user.id === parseInt(req.params.id)) {
+      return res.status(400).json({ error: 'Cannot delete your own account' });
+    }
+
+    await db.run('DELETE FROM api_tokens WHERE user_id = ?', [req.params.id]);
+    await db.run('DELETE FROM users WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin utility endpoints
+app.post('/api/admin/reset-global-counter', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const globalCounter = await db.get('SELECT * FROM counters WHERE is_global = 1');
+    if (!globalCounter) {
+      return res.status(404).json({ error: 'Global counter not found' });
+    }
+
+    await db.run(
+      'UPDATE counters SET days_since = 0, last_reset_time = NULL WHERE id = ?',
+      [globalCounter.id]
+    );
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/security-events', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    await db.run('DELETE FROM security_events');
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Feed management endpoints
+app.get('/api/counter/:id/feeds', async (req, res) => {
+  try {
+    let counterId = req.params.id;
+
+    // If 'global', resolve to actual counter ID
+    if (counterId === 'global') {
+      const globalCounter = await db.get('SELECT id FROM counters WHERE is_global = 1');
+      if (!globalCounter) {
+        return res.json([]);
+      }
+      counterId = globalCounter.id;
+    }
+
+    const feeds = await db.all('SELECT * FROM counter_feeds WHERE counter_id = ? ORDER BY created_at DESC', [counterId]);
+    res.json(feeds);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/counter/:id/feeds', async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.status(403).json({ error: 'Authentication required' });
+    }
+
+    const { feed_name, feed_type } = req.body;
+    if (!feed_name) {
+      return res.status(400).json({ error: 'Feed name required' });
+    }
+
+    let counterId = req.params.id;
+    if (counterId === 'global') {
+      counterId = (await db.get('SELECT id FROM counters WHERE is_global = 1'))?.id;
+    }
+    if (!await canManageFeeds(req.user, counterId)) {
+      return res.status(403).json({ error: 'Not authorized to manage feeds for this counter' });
+    }
+
+    const result = await db.run(
+      'INSERT INTO counter_feeds (counter_id, feed_name, feed_type, enabled) VALUES (?, ?, ?, 1)',
+      [counterId, feed_name, feed_type || 'custom']
+    );
+    await logAction(req.user.id, 'FEED_ADDED', feed_name, getClientIp(req));
+
+    res.json({ id: result.lastID, feed_name, feed_type: feed_type || 'custom', enabled: 1 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/counter/:id/feeds/:feedId', async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.status(403).json({ error: 'Authentication required' });
+    }
+
+    // Get the feed to check counter
+    const feed = await db.get('SELECT * FROM counter_feeds WHERE id = ?', [req.params.feedId]);
+    if (!feed) {
+      return res.status(404).json({ error: 'Feed not found' });
+    }
+    if (!await canManageFeeds(req.user, feed.counter_id)) {
+      return res.status(403).json({ error: 'Not authorized to manage feeds for this counter' });
+    }
+
+    await db.run('DELETE FROM counter_feeds WHERE id = ?', [req.params.feedId]);
+    await logAction(req.user.id, 'FEED_REMOVED', feed.feed_name, getClientIp(req));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/counter/:id/feeds/:feedId', async (req, res) => {
+  try {
+    if (!req.user) {
+      return res.status(403).json({ error: 'Authentication required' });
+    }
+
+    const feed = await db.get('SELECT counter_id FROM counter_feeds WHERE id = ?', [req.params.feedId]);
+    if (!feed) {
+      return res.status(404).json({ error: 'Feed not found' });
+    }
+    if (!await canManageFeeds(req.user, feed.counter_id)) {
+      return res.status(403).json({ error: 'Not authorized to manage feeds for this counter' });
+    }
+
+    const { enabled } = req.body;
+    await db.run('UPDATE counter_feeds SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, req.params.feedId]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---- Reset API tokens ----
+const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+async function resolveCounter(idParam) {
+  if (idParam === 'global') return db.get('SELECT * FROM counters WHERE is_global = 1');
+  return db.get('SELECT * FROM counters WHERE id = ?', [idParam]);
+}
+
+async function canResetCounter(user, counter) {
+  if (!user || !counter) return false;
+  if (counter.is_global) return user.canReset;
+  if (user.isAdmin || counter.user_id === user.id) return true;
+  return !!await db.get('SELECT 1 FROM counter_users WHERE counter_id = ? AND user_id = ? AND can_reset = 1', [counter.id, user.id]);
+}
+
+// Reset API tokens outlive sessions, so only admins may create, view or revoke them (any tracker).
+// A token also stops working if the admin who made it is deleted or loses admin.
+const canManageTokens = (user, counter) => !!user && !!counter && user.isAdmin;
+
+// Every tracker with its token count, for the admin API Tokens section
+app.get('/api/admin/token-trackers', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  const rows = await db.all(
+    `SELECT c.id, c.name, c.slug, c.is_global, u.username AS owner,
+            (SELECT COUNT(*) FROM api_tokens t WHERE t.counter_id = c.id) AS token_count
+     FROM counters c LEFT JOIN users u ON u.id = c.user_id
+     ORDER BY c.is_global DESC, c.name COLLATE NOCASE`
+  );
+  res.json(rows);
+});
+
+app.get('/api/counter/:id/tokens', async (req, res) => {
+  const counter = await resolveCounter(req.params.id);
+  if (!canManageTokens(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+  const tokens = await db.all(
+    `SELECT t.id, t.name, t.token_prefix, t.created_at, t.last_used_at, u.username AS created_by
+     FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id
+     WHERE t.counter_id = ? ORDER BY t.created_at DESC`,
+    [counter.id]
+  );
+  res.json(tokens);
+});
+
+app.post('/api/counter/:id/tokens', async (req, res) => {
+  const counter = await resolveCounter(req.params.id);
+  if (!canManageTokens(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+  const name = String(req.body.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'Token name required' });
+  const { count } = await db.get('SELECT COUNT(*) AS count FROM api_tokens WHERE counter_id = ?', [counter.id]);
+  if (count >= 10) return res.status(400).json({ error: 'Limit of 10 tokens per tracker' });
+
+  const token = 'dsli_' + crypto.randomBytes(24).toString('base64url');
+  const result = await db.run(
+    'INSERT INTO api_tokens (counter_id, user_id, name, token_hash, token_prefix) VALUES (?, ?, ?, ?, ?)',
+    [counter.id, req.user.id, name, hashToken(token), token.slice(0, 10)]
+  );
+  await logAction(req.user.id, 'API_TOKEN_CREATED', `${name} for ${counter.name}`, getClientIp(req));
+  // The plaintext token is only ever returned here
+  res.json({ id: result.lastID, name, token, token_prefix: token.slice(0, 10) });
+});
+
+app.delete('/api/counter/:id/tokens/:tokenId', async (req, res) => {
+  const counter = await resolveCounter(req.params.id);
+  if (!canManageTokens(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+  const tok = await db.get('SELECT name FROM api_tokens WHERE id = ? AND counter_id = ?', [req.params.tokenId, counter.id]);
+  if (!tok) return res.status(404).json({ error: 'Token not found' });
+  await db.run('DELETE FROM api_tokens WHERE id = ?', [req.params.tokenId]);
+  await logAction(req.user.id, 'API_TOKEN_REVOKED', `${tok.name} for ${counter.name}`, getClientIp(req));
+  res.json({ success: true });
+});
+
+// ---- Machine-to-machine API (admin-created keys) ----
+
+// Look up an API key and the tracker it resets; the admin who made it must still be an admin
+async function resolveApiKey(key) {
+  if (!key) return { status: 401, error: 'Missing API key' };
+  const tok = await db.get('SELECT * FROM api_tokens WHERE token_hash = ?', [hashToken(String(key))]);
+  if (!tok) return { status: 401, error: 'Invalid API key' };
+  const counter = await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]);
+  if (!counter) return { status: 404, error: 'Tracker no longer exists' };
+  const owner = await db.get('SELECT * FROM users WHERE id = ?', [tok.user_id]);
+  if (!owner || !canManageTokens(toSessionUser(owner), counter)) {
+    return { status: 401, error: 'API key is no longer valid' };
+  }
+  return { tok, counter };
+}
+
+// A retry of the same report shouldn't log a second incident. Slack shows an error when a reply
+// takes over 3 seconds (e.g. while the machine wakes), even though the reset still went through,
+// so people retry. If the latest reset on this tracker has the same reason (same text from the
+// same person) within the last 10 minutes, it's treated as already logged.
+const NO_REASON = 'No reason provided'; // same wording the web reset button uses
+const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+const sameReason = (a, b) => String(a || '').trim().replace(/\s+/g, ' ').toLowerCase() ===
+  String(b || '').trim().replace(/\s+/g, ' ').toLowerCase();
+async function duplicateReset(counterId, reason) {
+  const last = await db.get(
+    'SELECT id, reason, reset_at FROM reset_history WHERE counter_id = ? ORDER BY reset_at DESC, id DESC LIMIT 1',
+    [counterId]
+  );
+  if (!last || !sameReason(last.reason, reason)) return null;
+  const ageMs = Date.now() - fromSqliteUtc(last.reset_at).getTime();
+  if (ageMs > DUPLICATE_WINDOW_MS) return null;
+  return { id: last.id, reset_at: fromSqliteUtc(last.reset_at).toISOString(), minutes_ago: Math.max(0, Math.round(ageMs / 60000)) };
+}
+const agoText = (m) => m < 1 ? 'less than a minute ago' : `${plural(m, 'minute')} ago`;
+
+// One reset per minute per key
+const apiResetTimes = new Map();
+const resetTooSoon = (tokId) => Date.now() - (apiResetTimes.get(tokId) || 0) < 60 * 1000;
+
+async function apiReset(tok, counter, reason, ip, via = 'API') {
+  apiResetTimes.set(tok.id, Date.now());
+  await performReset(counter, tok.user_id, reason);
+  await db.run('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?', [tok.id]);
+  const type = { Slack: 'SLACK_RESET', MCP: 'MCP_RESET' }[via] || 'API_RESET';
+  await logAction(tok.user_id, type, `${counter.name} via ${via} key "${tok.name}": ${reason}`, ip);
+}
+
+// Most recent incidents on a tracker, newest first. streak_days = how long the run lasted before it.
+async function recentIncidents(counterId, limit = 10) {
+  const n = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
+  const rows = await db.all(
+    'SELECT id, reason, reset_at, prev_state FROM reset_history WHERE counter_id = ? ORDER BY reset_at DESC, id DESC LIMIT ?',
+    [counterId, n]
+  );
+  return rows.map((r) => {
+    let prev = null;
+    try { prev = JSON.parse(r.prev_state || 'null'); } catch { prev = null; }
+    return {
+      id: r.id,
+      reason: r.reason || '',
+      reset_at: r.reset_at ? fromSqliteUtc(r.reset_at).toISOString() : null,
+      streak_days: prev && Number.isFinite(prev.days_since) ? prev.days_since : null
+    };
+  });
+}
+
+const easternTime = (iso) => iso
+  ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'
+  : 'never';
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Status reads the saved threat level; if it's stale (e.g. timers paused during standby), refresh in the background
+const trackerStatus = (counter) => {
+  const age = threatCache.checkedAt ? Date.now() - Date.parse(threatCache.checkedAt) : Infinity;
+  if (age > 15 * 60 * 1000) refreshThreatLevel().catch(() => {});
+  return trackerStatusFields(counter);
+};
+const trackerStatusFields = (counter) => ({
+  tracker: counter.is_global ? 'Main tracker' : counter.name,
+  days_since: counter.days_since,
+  longest_streak: Math.max(counter.longest_streak || 0, counter.days_since),
+  last_reset_time: counter.last_reset_time ? fromSqliteUtc(counter.last_reset_time).toISOString() : null,
+  threat_level: threatCache.level
+});
+
+// POST /api/v1/reset   header X-API-Key: dsli_...   body {"reason": "..."}
+app.post('/api/v1/reset', async (req, res) => {
+  try {
+    const key = req.headers['x-api-key'];
+    if (!key) return res.status(401).json({ error: 'Missing X-API-Key header' });
+    const found = await resolveApiKey(key);
+    if (found.error) return res.status(found.status).json({ error: found.error });
+    const { tok, counter } = found;
+    const reason = String(req.body?.reason || '').slice(0, 200) || `Reset via API (${tok.name})`;
+    const dup = await duplicateReset(counter.id, reason);
+    if (dup) return res.json({ success: true, duplicate: true, tracker: counter.name, reason, logged_at: dup.reset_at, message: `Already logged ${agoText(dup.minutes_ago)}; not reset again` });
+    if (resetTooSoon(tok.id)) return res.status(429).json({ error: 'One reset per minute per key' });
+
+    await apiReset(tok, counter, reason, getClientIp(req));
+    res.json({ success: true, tracker: counter.name, days_since: 0, reason });
+  } catch (err) {
+    res.status(500).json({ error: 'Reset failed' });
+  }
+});
+
+// GET /api/v1/status   header X-API-Key: dsli_...   (read-only; does not count as a use of the key)
+app.get('/api/v1/status', async (req, res) => {
+  try {
+    await ensureIncrements();
+    const found = await resolveApiKey(req.headers['x-api-key']);
+    if (found.error) return res.status(found.status).json({ error: found.error });
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [found.counter.id]);
+    res.json(trackerStatus(counter));
+  } catch (err) {
+    res.status(500).json({ error: 'Status failed' });
+  }
+});
+
+// GET /api/v1/history?limit=10   header X-API-Key: dsli_...   (read-only)
+app.get('/api/v1/history', async (req, res) => {
+  try {
+    const found = await resolveApiKey(req.headers['x-api-key']);
+    if (found.error) return res.status(found.status).json({ error: found.error });
+    res.json({ tracker: trackerStatus(found.counter).tracker, incidents: await recentIncidents(found.counter.id, req.query.limit) });
+  } catch (err) {
+    res.status(500).json({ error: 'History failed' });
+  }
+});
+
+// ---- Slack slash command ----
+// Slack can't send custom headers, so the tracker's API key goes in the URL (?key=dsli_...).
+// Every request must also carry a valid Slack signature made with the app's signing secret
+// (SLACK_SIGNING_SECRET), so a leaked URL alone can't reset anything.
+// Optional SLACK_ALLOWED_USERS: comma-separated Slack user IDs allowed to reset.
+const slackBody = express.urlencoded({ extended: false, limit: '50kb', verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); } });
+
+function slackSignatureOk(req) {
+  const secret = process.env.SLACK_SIGNING_SECRET;
+  const ts = req.headers['x-slack-request-timestamp'];
+  const sig = String(req.headers['x-slack-signature'] || '');
+  if (!secret || !ts || !sig.startsWith('v0=')) return false;
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 5 * 60) return false; // replay protection
+  const expected = 'v0=' + crypto.createHmac('sha256', secret).update(`v0:${ts}:${req.rawBody || ''}`).digest('hex');
+  const a = Buffer.from(sig), b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const slackReply = (res, text, inChannel = false) =>
+  res.json({ response_type: inChannel ? 'in_channel' : 'ephemeral', text });
+
+const SLACK_HELP = (cmd) => [
+  `*${cmd}* — show days since the last incident`,
+  `*${cmd} history [number]* — list recent incidents (default 5, up to 20)`,
+  `*${cmd} reset [what happened]* — log an incident and reset the counter to 0 (the reason is optional)`,
+  `*${cmd} help* — this message`
+].join('\n');
+
+app.post('/api/v1/slack', slackBody, async (req, res) => {
+  try {
+    if (req.body?.ssl_check) return res.sendStatus(200);
+    if (!process.env.SLACK_SIGNING_SECRET) {
+      return slackReply(res, ':warning: Slack is not set up on the tracker yet (SLACK_SIGNING_SECRET is missing).');
+    }
+    if (!slackSignatureOk(req)) return res.status(401).json({ error: 'Invalid Slack signature' });
+
+    const found = await resolveApiKey(req.query.key);
+    if (found.error) return slackReply(res, `:no_entry: ${found.error}. Ask an admin for a new key and update the command URL.`);
+    const { tok } = found;
+
+    const cmd = String(req.body.command || '/incident');
+    const text = String(req.body.text || '').trim();
+    const [word, ...rest] = text.split(/\s+/);
+    const action = (word || 'status').toLowerCase();
+    const slackUser = req.body.user_id ? `<@${req.body.user_id}>` : `@${req.body.user_name || 'someone'}`;
+
+    if (action === 'help') return slackReply(res, SLACK_HELP(cmd));
+
+    if (action === 'status') {
+      await ensureIncrements();
+      const st = trackerStatus(await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]));
+      const when = st.last_reset_time
+        ? new Date(st.last_reset_time).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'
+        : 'never';
+      const icon = st.days_since === 0 ? ':rotating_light:' : ':white_check_mark:';
+      return slackReply(res, `${icon} *${st.tracker}: ${st.days_since} day${st.days_since === 1 ? '' : 's'}* since the last incident\n` +
+        `Longest streak: ${st.longest_streak} day${st.longest_streak === 1 ? '' : 's'} · Last incident: ${when} · SANS ISC: ${st.threat_level.toUpperCase()}`);
+    }
+
+    if (['history', 'recent', 'list', 'incidents'].includes(action)) {
+      const n = Math.min(Math.max(parseInt(rest[0], 10) || 5, 1), 20);
+      const list = await recentIncidents(tok.counter_id, n);
+      const name = trackerStatus(found.counter).tracker;
+      if (!list.length) return slackReply(res, `:white_check_mark: No incidents logged on ${name} yet.`);
+      const lines = list.map((i) =>
+        `• *${easternTime(i.reset_at)}* — ${i.reason || '_no reason given_'}` +
+        (i.streak_days != null ? ` _(ended a streak of ${plural(i.streak_days, 'day')})_` : ''));
+      return slackReply(res, `:clipboard: *Recent incidents on ${name}* (latest ${list.length})\n${lines.join('\n')}`);
+    }
+
+    if (action === 'reset') {
+      const allowed = String(process.env.SLACK_ALLOWED_USERS || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (allowed.length && !allowed.includes(req.body.user_id)) {
+        return slackReply(res, ':no_entry: You are not on the list of people allowed to reset the tracker from Slack.');
+      }
+      const what = rest.join(' ').trim().slice(0, 180);
+      const reason = `${what || NO_REASON} (via Slack by @${req.body.user_name || req.body.user_id || 'unknown'})`;
+      const dup = await duplicateReset(tok.counter_id, reason);
+      if (dup) {
+        return slackReply(res, `:white_check_mark: Already logged ${agoText(dup.minutes_ago)}${what ? `: _${what}_` : ''}. ` +
+          'The counter was not reset again. (If Slack showed an error the first time, the reset still went through.)');
+      }
+      if (resetTooSoon(tok.id)) return slackReply(res, ':hourglass: The tracker was just reset. Try again in a minute.');
+
+      const counter = await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]);
+      const was = counter.days_since;
+      await apiReset(tok, counter, reason, getClientIp(req), 'Slack');
+      const name = counter.is_global ? 'the main tracker' : `*${counter.name}*`;
+      return slackReply(res, `:rotating_light: ${slackUser} logged an incident on ${name}${what ? `: _${what}_` : ' (no reason given)'}\n` +
+        `Counter reset to 0 (was ${was} day${was === 1 ? '' : 's'}). Logged by mistake? Undo it from History on the tracker.`, true);
+    }
+
+    return slackReply(res, `I didn't understand "${word}".\n${SLACK_HELP(cmd)}`);
+  } catch (err) {
+    console.error('[SLACK]', err);
+    return slackReply(res, ':x: Something went wrong on the tracker. Try again shortly.');
+  }
+});
+
+// ---- MCP server (Streamable HTTP, stateless JSON responses) ----
+// Meant to sit behind an MCP gateway. Auth: the tracker's API key as `X-API-Key: dsli_...` or
+// `Authorization: Bearer dsli_...` (keep the key in the gateway, not on users' machines).
+// Everyone who reaches it through the gateway can check status and history. Resetting needs the
+// caller's identity, which the gateway forwards in MCP_USER_HEADER (default x-user-email), to be
+// listed in MCP_ALLOWED_USERS (comma-separated, case-insensitive). With no list set, reset is off.
+const MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+
+const MCP_TOOLS = [
+  {
+    name: 'get_status',
+    title: 'Get tracker status',
+    description: 'Days since the last incident, the longest streak, when the last incident happened, and the SANS ISC threat level.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false }
+  },
+  {
+    name: 'list_recent_incidents',
+    title: 'List recent incidents',
+    description: 'Recent incidents on the tracker, newest first, with what happened, when (UTC ISO time), and how many days the streak before it lasted.',
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 10, description: 'How many incidents to return' } },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false }
+  },
+  {
+    name: 'reset_counter',
+    title: 'Log an incident and reset the counter',
+    description: 'Logs a new incident and resets the days counter to 0. Only people on the tracker\'s reset list can do this. ' +
+      'The reason is optional: include it if the user said what happened, otherwise reset without one. ' +
+      'Confirm with the user before calling. A reset logged by mistake can be undone from History on the tracker.',
+    inputSchema: {
+      type: 'object',
+      properties: { reason: { type: 'string', maxLength: 180, description: 'Optional. What happened, e.g. "Phishing compromise on finance laptop"' } },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
+  }
+];
+
+const mcpUser = (req) => String(req.headers[(process.env.MCP_USER_HEADER || 'x-user-email').toLowerCase()] || '').trim();
+const mcpResetters = () => String(process.env.MCP_ALLOWED_USERS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+
+const mcpText = (text, data, isError = false) => ({
+  content: [{ type: 'text', text }],
+  ...(data !== undefined ? { structuredContent: data } : {}),
+  ...(isError ? { isError: true } : {})
+});
+
+async function mcpCallTool(name, args, ctx) {
+  const { tok, req } = ctx;
+  if (name === 'get_status') {
+    await ensureIncrements();
+    const st = trackerStatus(await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]));
+    return mcpText(`${st.tracker}: ${plural(st.days_since, 'day')} since the last incident. Longest streak: ${plural(st.longest_streak, 'day')}. ` +
+      `Last incident: ${easternTime(st.last_reset_time)}. SANS ISC threat level: ${st.threat_level}.`, st);
+  }
+  if (name === 'list_recent_incidents') {
+    const incidents = await recentIncidents(tok.counter_id, args.limit ?? 10);
+    const tracker = trackerStatus(ctx.counter).tracker;
+    const text = incidents.length
+      ? incidents.map((i) => `- ${easternTime(i.reset_at)}: ${i.reason || '(no reason given)'}` +
+          (i.streak_days != null ? ` (ended a streak of ${plural(i.streak_days, 'day')})` : '')).join('\n')
+      : 'No incidents logged yet.';
+    return mcpText(`Recent incidents on ${tracker}:\n${text}`, { tracker, incidents });
+  }
+  if (name === 'reset_counter') {
+    const user = mcpUser(req);
+    const allowed = mcpResetters();
+    if (!allowed.length) return mcpText('Resetting through MCP is turned off on this tracker (no MCP_ALLOWED_USERS list is set).', undefined, true);
+    if (!user) return mcpText('Resetting needs your identity, but the gateway did not send one. Ask an admin to check the MCP gateway setup.', undefined, true);
+    if (!allowed.includes(user.toLowerCase())) return mcpText(`${user} is not on the list of people allowed to reset this tracker.`, undefined, true);
+    const what = String(args.reason || '').trim().slice(0, 180);
+    const reason = `${what || NO_REASON} (via MCP by ${user})`;
+    const dup = await duplicateReset(tok.counter_id, reason);
+    if (dup) {
+      return mcpText(`This incident was already logged ${agoText(dup.minutes_ago)}, so the counter was not reset again.`,
+        { success: true, duplicate: true, tracker: trackerStatus(ctx.counter).tracker, reason: what || null, logged_at: dup.reset_at });
+    }
+    if (resetTooSoon(tok.id)) return mcpText('The tracker was just reset. Try again in a minute.', undefined, true);
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]);
+    const was = counter.days_since;
+    await apiReset(tok, counter, reason, getClientIp(req), 'MCP');
+    const tracker = trackerStatus(counter).tracker;
+    return mcpText(`${what ? `Logged "${what}"` : 'Logged an incident (no reason given)'} on ${tracker}. The counter is now 0 (it was ${plural(was, 'day')}). ` +
+      'If this was a mistake, it can be undone from History on the tracker.', { success: true, tracker, days_since: 0, previous_days: was, reason: what || null });
+  }
+  return null;
+}
+
+async function mcpHandle(msg, ctx) {
+  const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
+  const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(-32600, 'Invalid request');
+  if (msg.id === undefined) return null; // notification (e.g. notifications/initialized): nothing to send back
+
+  switch (msg.method) {
+    case 'initialize': {
+      const asked = msg.params?.protocolVersion;
+      return reply({
+        protocolVersion: MCP_PROTOCOL_VERSIONS.includes(asked) ? asked : MCP_PROTOCOL_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'days-since-last-incident', title: 'Days Since Last Incident', version: '1.0.0' },
+        instructions: 'Tracks days since the last cybersecurity incident. Use get_status and list_recent_incidents freely. ' +
+          'Only call reset_counter when the user clearly asks to log a new incident, and confirm the description first.'
+      });
+    }
+    case 'ping': return reply({});
+    case 'tools/list': return reply({ tools: MCP_TOOLS });
+    case 'tools/call': {
+      const name = msg.params?.name;
+      const args = msg.params?.arguments || {};
+      if (!MCP_TOOLS.some(t => t.name === name)) return fail(-32602, `Unknown tool: ${name}`);
+      try {
+        return reply(await mcpCallTool(name, args, ctx));
+      } catch (err) {
+        console.error('[MCP]', err);
+        return reply(mcpText('The tracker hit an error. Try again shortly.', undefined, true));
+      }
+    }
+    default: return fail(-32601, `Method not found: ${msg.method}`);
+  }
+}
+
+app.post('/api/v1/mcp', async (req, res) => {
+  try {
+    const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const found = await resolveApiKey(req.headers['x-api-key'] || bearer || null);
+    if (found.error) return res.status(found.status).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: found.error } });
+
+    const ctx = { tok: found.tok, counter: found.counter, req };
+    const body = req.body;
+    if (Array.isArray(body)) {
+      const out = (await Promise.all(body.map(m => mcpHandle(m, ctx)))).filter(Boolean);
+      return out.length ? res.json(out) : res.status(202).end();
+    }
+    const out = await mcpHandle(body, ctx);
+    return out ? res.json(out) : res.status(202).end();
+  } catch (err) {
+    console.error('[MCP]', err);
+    res.status(500).json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Internal error' } });
+  }
+});
+// Stateless server: no server-initiated SSE stream and no sessions to delete
+app.all('/api/v1/mcp', (req, res) => res.set('Allow', 'POST').status(405).json({ error: 'Use POST' }));
+
+// SANS ISC Infocon threat level, cached so we poll ISC at most every 15 minutes
+const ISC_LEVELS = ['green', 'yellow', 'orange', 'red'];
+// ISC can take several seconds to answer, so the level is refreshed in the background, the last
+// known value is kept in the DB (survives restarts and standby), and two ISC feeds are tried.
+const ISC_SOURCES = [
+  { url: 'https://isc.sans.edu/infocon.txt', parse: (d) => String(d).trim().toLowerCase() },
+  { url: 'https://isc.sans.edu/api/infocon?json', parse: (d) => String((typeof d === 'string' ? JSON.parse(d) : d)?.status || '').toLowerCase() }
+];
+let threatCache = { level: 'unknown', checkedAt: null };
+let threatRefresh = null;
+
+async function fetchIscLevel() {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const source = ISC_SOURCES[attempt % ISC_SOURCES.length];
+    try {
+      const { data } = await axios.get(source.url, {
+        timeout: 15000,
+        responseType: 'text',
+        headers: { 'User-Agent': 'IncidentTracker/1.0' }
+      });
+      const level = source.parse(data);
+      if (ISC_LEVELS.includes(level)) return level;
+      console.error(`[ISC] Unexpected answer from ${source.url}:`, String(data).slice(0, 60));
+    } catch (err) {
+      console.error(`[ISC] ${source.url} failed:`, err.message);
+    }
+    await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+  }
+  return null;
+}
+
+function refreshThreatLevel() {
+  if (threatRefresh) return threatRefresh;
+  threatRefresh = (async () => {
+    const level = await fetchIscLevel();
+    if (level) {
+      threatCache = { level, checkedAt: new Date().toISOString() };
+      await db.run('UPDATE global_settings SET isc_level = ?, isc_checked_at = ? WHERE id = 1', [level, toSqliteUtc(new Date())]).catch(() => {});
+    }
+  })().finally(() => { threatRefresh = null; });
+  return threatRefresh;
+}
+
+async function loadSavedThreatLevel() {
+  const row = await db.get('SELECT isc_level, isc_checked_at FROM global_settings WHERE id = 1').catch(() => null);
+  if (row && ISC_LEVELS.includes(row.isc_level)) {
+    threatCache = { level: row.isc_level, checkedAt: fromSqliteUtc(row.isc_checked_at).toISOString() };
+  }
+}
+
+app.get('/api/threat-level', async (req, res) => {
+  const age = threatCache.checkedAt ? Date.now() - Date.parse(threatCache.checkedAt) : Infinity;
+  if (age > 15 * 60 * 1000) {
+    const pending = refreshThreatLevel();
+    // Nothing known yet: wait for this first answer (ISC can be slow), otherwise answer at once
+    if (threatCache.level === 'unknown') {
+      await Promise.race([pending.catch(() => {}), new Promise(r => setTimeout(r, 20000))]);
+    }
+  }
+  res.json({ level: threatCache.level, checkedAt: threatCache.checkedAt, source: 'https://isc.sans.edu/' });
+});
+
+// Get user IP endpoint
+app.get('/api/user-ip', async (req, res) => {
+  try {
+    const clientIp = getClientIp(req);
+    res.json({ ip: clientIp });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Action log endpoints
+app.get('/api/action-log', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const logs = await db.all(`
+      SELECT al.*, u.username
+      FROM action_log al
+      LEFT JOIN users u ON al.user_id = u.id
+      ORDER BY al.created_at DESC
+      LIMIT 100
+    `);
+    res.json(logs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/failed-logins', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const failedLogins = await db.all(`
+      SELECT *
+      FROM action_log
+      WHERE action = 'LOGIN_FAILED'
+      ORDER BY created_at DESC
+      LIMIT 50
+    `);
+    res.json(failedLogins);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/failed-logins', async (req, res) => {
+  try {
+    if (!req.user || !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    await db.run("DELETE FROM action_log WHERE action = 'LOGIN_FAILED'");
+    await logAction(req.user.id, 'CLEARED_FAILED_LOGINS', 'Admin cleared failed login attempts', getClientIp(req));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/reset-global-counter-action', async (req, res) => {
+  try {
+    if (!req.user?.canReset) {
+      return res.status(403).json({ error: 'Reset permission required' });
+    }
+
+    const clientIp = getClientIp(req);
+    const globalCounter = await db.get('SELECT id FROM counters WHERE is_global = 1');
+
+    // Start fresh also wipes the record
+    await db.run('UPDATE counters SET days_since = 0, last_reset_time = NULL, longest_streak = 0, longest_streak_ended = NULL WHERE id = ?', [globalCounter.id]);
+    await logAction(req.user.id, 'GLOBAL_RESET', 'Admin reset global counter', clientIp);
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/reset-to-midnight-action', async (req, res) => {
+  try {
+    if (!req.user?.canReset) {
+      return res.status(403).json({ error: 'Reset permission required' });
+    }
+
+    const clientIp = getClientIp(req);
+    const globalCounter = await db.get('SELECT id FROM counters WHERE is_global = 1');
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+
+    await db.run('UPDATE counters SET last_reset_time = ? WHERE id = ?', [midnight.toISOString(), globalCounter.id]);
+    await logAction(req.user.id, 'MIDNIGHT_RESET', 'Admin reset to midnight', clientIp);
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Scheduled jobs
+function setupScheduledJobs() {
+  // Count up at 6:00 AM Eastern; catch-up also runs hourly in case the machine was asleep at 6
+  cron.schedule('0 6 * * *', () => applyDailyIncrements(), { timezone: 'America/New_York' });
+  cron.schedule('5 * * * *', () => applyDailyIncrements(), { timezone: 'America/New_York' });
+
+  // Fetch security events (every hour)
+  cron.schedule('0 * * * *', async () => {
+    await populateSecurityEvents();
+  });
+
+  // Keep the SANS ISC threat level fresh without making visitors wait on ISC
+  cron.schedule('*/15 * * * *', () => refreshThreatLevel());
+
+  startKeepAwake();
+}
+
+// Standby only on weekends. Fly stops an idle machine, so on weekdays (Eastern time) the server
+// pings its own public address once a minute; that counts as traffic and keeps it running.
+// On Saturday and Sunday the pings stop and Fly can put it to sleep until someone visits.
+function isWeekdayEastern(now = new Date()) {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(now);
+  return day !== 'Sat' && day !== 'Sun';
+}
+
+function startKeepAwake() {
+  const app = process.env.FLY_APP_NAME;
+  if (!app) return; // only meaningful on Fly
+  const url = `https://${app}.fly.dev/api/health`;
+  let lastState = null;
+  const tick = async () => {
+    const awake = isWeekdayEastern();
+    if (awake !== lastState) {
+      console.log(awake ? '[KEEP-AWAKE] Weekday: staying online' : '[KEEP-AWAKE] Weekend: standby allowed when idle');
+      lastState = awake;
+    }
+    if (!awake) return;
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'IncidentTracker-KeepAwake' } });
+    } catch (err) {
+      console.error('[KEEP-AWAKE] Ping failed:', err.message);
+    }
+  };
+  tick();
+  setInterval(tick, 60 * 1000);
+}
+
+// Reset a counter to 0. The state before the reset is saved on the history row so it can be undone,
+// and the streak that's ending becomes the record if it beats it.
+async function performReset(counter, userId, reason) {
+  const prev = {
+    days_since: counter.days_since,
+    last_reset_time: counter.last_reset_time,
+    longest_streak: counter.longest_streak || 0,
+    longest_streak_ended: counter.longest_streak_ended
+  };
+  await db.run(
+    `UPDATE counters SET longest_streak = days_since, longest_streak_ended = CURRENT_TIMESTAMP
+     WHERE id = ? AND days_since > COALESCE(longest_streak, 0)`,
+    [counter.id]
+  );
+  await db.run('UPDATE counters SET days_since = 0, last_reset_time = CURRENT_TIMESTAMP WHERE id = ?', [counter.id]);
+  await db.run(
+    'INSERT INTO reset_history (counter_id, user_id, reason, prev_state) VALUES (?, ?, ?, ?)',
+    [counter.id, userId, reason, JSON.stringify(prev)]
+  );
+}
+
+const toSqliteUtc = (date) => date.toISOString().replace('T', ' ').slice(0, 19);
+const fromSqliteUtc = (raw) => new Date(/[zZ]$/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
+
+// Number of 6:00 AM boundaries (server TZ = America/New_York) in (since, now]
+function sixAmBoundariesBetween(since, now) {
+  const next = new Date(since);
+  next.setHours(6, 0, 0, 0);
+  if (next <= since) next.setDate(next.getDate() + 1);
+  let count = 0;
+  while (next <= now && count < 10000) {
+    count++;
+    next.setDate(next.getDate() + 1);
+  }
+  return count;
+}
+
+// Run the 6am catch-up before serving counts, at most once a minute, so a machine
+// that just woke from standby never shows a stale number
+let lastIncrementCheck = 0;
+async function ensureIncrements() {
+  if (Date.now() - lastIncrementCheck < 60 * 1000) return;
+  lastIncrementCheck = Date.now();
+  await applyDailyIncrements();
+}
+
+async function applyDailyIncrements(now = new Date()) {
+  try {
+    const counters = await db.all('SELECT id, name, last_auto_increment, created_at FROM counters');
+    for (const c of counters) {
+      const since = c.last_auto_increment || c.created_at;
+      if (!since) {
+        await db.run('UPDATE counters SET last_auto_increment = ? WHERE id = ?', [toSqliteUtc(now), c.id]);
+        continue;
+      }
+      const days = sixAmBoundariesBetween(fromSqliteUtc(since), now);
+      if (days > 0) {
+        await db.run(
+          'UPDATE counters SET days_since = days_since + ?, last_auto_increment = ? WHERE id = ?',
+          [days, toSqliteUtc(now), c.id]
+        );
+        console.log(`[CRON] ${c.name}: +${days} day(s)`);
+      }
+    }
+  } catch (err) {
+    console.error('[CRON] Daily increment failed:', err);
+  }
+}
+
+async function populateSecurityEvents() {
+  try {
+    const events = await fetchSecurityEvents();
+
+    // Clear old events and add new ones
+    await db.run('DELETE FROM security_events');
+
+    for (const event of events) {
+      await db.run(
+        'INSERT INTO security_events (title, source, severity, url) VALUES (?, ?, ?, ?)',
+        [event.title, event.source, event.severity, event.url || null]
+      );
+    }
+
+    console.log('[SECURITY] Populated', events.length, 'security events');
+  } catch (err) {
+    console.error('[SECURITY] Error populating events:', err.message);
+  }
+}
+
+// SPA fallback - serve index.html for all non-API routes
+app.get('*', (req, res) => {
+  if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
+  res.sendFile(join(__dirname, '../client/dist/index.html'));
+});
+
+const PORT = process.env.PORT || 3001;
+
+async function start() {
+  await initDb();
+  await loadSavedThreatLevel();
+  refreshThreatLevel();
+  setupScheduledJobs();
+  await applyDailyIncrements();
+  await populateSecurityEvents();
+
+  app.listen(PORT, () => {
+    console.log(`🚀 Server running on http://localhost:${PORT}`);
+    console.log(`📊 Global counter initialized`);
+    console.log(`📱 Client serving from dist directory`);
+  });
+}
+
+start().catch(err => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
