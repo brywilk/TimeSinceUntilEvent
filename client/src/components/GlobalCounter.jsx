@@ -61,11 +61,16 @@ export default function GlobalCounter({
       .finally(() => setLoading(false));
     loadCounter();
     const interval = setInterval(loadCounter, 5000);
-    return () => clearInterval(interval);
+    window.addEventListener('counter-refresh', loadCounter); // e.g. right after the count mode changes
+    return () => { clearInterval(interval); window.removeEventListener('counter-refresh', loadCounter); };
   }, [source]);
 
   if (loading) {
     return <div className="global-counter card loading">[ L O A D I N G . . . ]</div>;
+  }
+
+  if (counter?.count_mode === 'until') {
+    return <Countdown counter={counter} label={counter.target_label || incidentType} incidentFontSize={incidentFontSize} threatLevel={threatLevel} />;
   }
 
   const days = counter?.days_since ?? 0;
@@ -116,7 +121,64 @@ export default function GlobalCounter({
           <span className="stat-label">LAST INCIDENT</span>
           <span className="stat-value">{lastReset || 'NEVER'}</span>
         </div>
-        {threatLevel && (
+        <ThreatTile level={threatLevel} />
+      </div>
+    </div>
+  );
+}
+
+// Counting down to a date: the number of days left (the target day arrives at 6:00 AM)
+function Countdown({ counter, label, incidentFontSize, threatLevel }) {
+  const { days_until: until = 0, days_past: past = 0, target_status: status, countdown_total: total } = counter;
+  const target = new Date(`${counter.target_date}T12:00:00`);
+  const longDate = target.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  const number = status === 'passed' ? past : until;
+  const done = total ? Math.min(100, Math.round(((total - until) / total) * 100)) : status === 'ahead' ? 0 : 100;
+  return (
+    <div className={`global-counter card is-countdown ${status === 'today' ? 'is-today' : ''}`}>
+      <span className="hud-corner tl" /><span className="hud-corner tr" />
+      <span className="hud-corner bl" /><span className="hud-corner br" />
+
+      <div className={`record-banner ${status === 'today' ? 'live' : ''}`}>
+        <span className="record-icon">{status === 'today' ? '🎉' : status === 'passed' ? '🏁' : '🎯'}</span>
+        <span className="record-label">COUNTDOWN</span>
+        <span className="record-value">{longDate}</span>
+        <span className="record-note">{status === 'ahead' ? 'rolls over at 6:00 AM' : status === 'today' ? 'it\'s here' : 'date reached'}</span>
+      </div>
+
+      <div className="counter-display">
+        <div className="big-number" data-value={number}>{number}</div>
+        <div className="counter-caption">
+          <span className="unit">
+            {status === 'ahead' ? `${until === 1 ? 'DAY' : 'DAYS'} UNTIL` : status === 'today' ? 'TODAY IS' : `${past === 1 ? 'DAY' : 'DAYS'} SINCE`}
+          </span>
+          <span className="incident-label" style={{ fontSize: `${incidentFontSize}em` }}>{label}</span>
+        </div>
+      </div>
+
+      <div className="record-progress" title={total ? `${total - until} of ${total} days` : undefined}>
+        <div className="record-progress-track">
+          <div className="record-progress-fill" style={{ width: `${done}%` }} />
+        </div>
+        <div className="record-progress-text">
+          {status === 'ahead' ? (until === 1 ? 'LAST DAY TO GO' : `${plural(until, 'DAY')} TO GO`) : status === 'today' ? 'TODAY\'S THE DAY' : 'COUNTDOWN COMPLETE'}
+        </div>
+      </div>
+
+      <div className="stat-tiles">
+        <div className="stat-tile">
+          <span className="stat-label">TARGET DATE</span>
+          <span className="stat-value">{longDate}</span>
+        </div>
+        <ThreatTile level={threatLevel} />
+      </div>
+    </div>
+  );
+}
+
+function ThreatTile({ level: threatLevel }) {
+  if (!threatLevel) return null;
+  return (
           <a
             className={`stat-tile threat-tile threat-${threatLevel}`}
             href="https://isc.sans.edu/"
@@ -127,8 +189,5 @@ export default function GlobalCounter({
             <span className="stat-label">SANS ISC THREAT</span>
             <span className="stat-value threat-level"><span className="threat-dot" />{threatLevel === 'unknown' ? 'CHECKING…' : threatLevel.toUpperCase()}</span>
           </a>
-        )}
-      </div>
-    </div>
   );
 }

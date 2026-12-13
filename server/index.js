@@ -15,6 +15,7 @@ import {
 } from './database.js';
 import { fetchSecurityEvents } from './security-feeds.js';
 import { ensureSchema, DEFAULT_THEME } from './init-db.js';
+import { HOLIDAY_IDS, currentHoliday, holidayCalendar, parseHolidaySet } from './holidays.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -73,6 +74,13 @@ async function initDb(path = dbLocation().path) {
     { table: 'global_settings', column: 'title_icons', definition: "TEXT DEFAULT 'effect'" },
     { table: 'counters', column: 'title_style', definition: "TEXT DEFAULT 'match'" },
     { table: 'counters', column: 'title_icons', definition: "TEXT DEFAULT 'effect'" },
+    { table: 'counters', column: 'count_mode', definition: "TEXT DEFAULT 'since'" },
+    { table: 'counters', column: 'target_date', definition: 'TEXT' },
+    { table: 'counters', column: 'target_label', definition: 'TEXT' },
+    { table: 'counters', column: 'countdown_from', definition: 'TEXT' },
+    { table: 'counters', column: 'holiday_themes', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'holiday_themes', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'holiday_set', definition: 'TEXT' },
     { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
     { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
     { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
@@ -430,6 +438,10 @@ app.get('/api/global-theme', async (req, res) => {
     if (!theme) {
       return res.status(500).json({ error: 'Theme not found' });
     }
+    // Holiday themes: while a switched-on holiday is on, it takes over; the saved pick comes back after
+    const hol = await siteHolidays();
+    const holiday = hol.themesOn && hol.holiday ? await holidayTheme(hol.holiday) : null;
+    if (holiday) return res.json({ ...holiday, holiday: hol.holiday, base_theme: theme.name });
     res.json(theme);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -524,7 +536,9 @@ app.post('/api/my-theme', async (req, res) => {
 app.get('/api/global-settings', async (req, res) => {
   try {
     const settings = await db.get('SELECT * FROM global_settings WHERE id = 1');
-    res.json(settings ? { ...settings, links: globalLinks(settings), ...siteConfig(req.user) } : siteConfig(req.user));
+    const hol = await siteHolidays();
+    const holidays = { holiday: hol.holiday, holiday_themes: hol.themesOn, holiday_set: hol.set };
+    res.json(settings ? { ...settings, links: globalLinks(settings), ...siteConfig(req.user), ...holidays } : { ...siteConfig(req.user), ...holidays });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -652,7 +666,7 @@ app.get('/api/global-counter', async (req, res) => {
   try {
     await ensureIncrements();
     const counter = await db.get('SELECT * FROM counters WHERE is_global = 1');
-    res.json(counter);
+    res.json(counter && { ...counter, ...countdownFields(counter) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -677,15 +691,19 @@ const parseLinks = (raw) => {
 };
 
 // Title-bar animations (drawn in the browser; see client/src/components/HeaderEffects.jsx)
+const HOLIDAY_EFFECTS = ['newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'pumpkins',
+  'marigolds', 'diyas', 'harvest', 'menorah', 'lights', 'kinara'];
 const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
   'earthquake', 'tornado', 'volcano', 'meteors', 'tsunami', 'sandstorm', 'hail', 'blizzard',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp',
   'football', 'basketball', 'soccer', 'baseball', 'hockey', 'stadium', 'racing',
   'glitch', 'binary', 'radar', 'network', 'firewall', 'fireflies', 'bubbles', 'sakura',
-  'leaves', 'confetti', 'fireworks', 'theme', 'mood', 'none'];
+  'leaves', 'confetti', 'fireworks', ...HOLIDAY_EFFECTS, 'theme', 'mood', 'holiday', 'none'];
 const BACKGROUND_EFFECTS = ['matrix', 'rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami',
   'tornado', 'volcano', 'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary',
-  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'theme', 'mood', 'none'];
+  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks',
+  'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'pumpkins', 'marigolds', 'harvest', 'lights',
+  'theme', 'mood', 'holiday', 'none'];
 const TITLE_STYLES = ['match', 'surge', 'broken', 'steady', 'glitch', 'decrypt', 'typewriter', 'alarm', 'wave', 'bounce',
   'heartbeat', 'shimmer', 'chrome', 'burning', 'frozen', 'haunted', 'quake', 'plain'];
 const TITLE_ICONS = ['effect', 'title', 'none'];
@@ -698,11 +716,48 @@ const effectProblem = (effect, level, background, backgroundLevel) =>
   : (background !== undefined && !BACKGROUND_EFFECTS.includes(background)) ? 'Unknown background'
   : [level, backgroundLevel].some(l => l !== undefined && !EFFECT_LEVELS.includes(l)) ? 'Strength must be low, normal or high' : null;
 
+// Count mode: 'since' counts up from the last incident; 'until' counts down to a target date.
+// The countdown uses the same 6:00 AM rollover: the target day "arrives" at 6:00 AM.
+const COUNT_MODES = ['since', 'until'];
+function countdownFields(counter, now = new Date()) {
+  if (counter?.count_mode !== 'until' || !counter.target_date) return { count_mode: 'since' };
+  const [y, m, d] = counter.target_date.split('-').map(Number);
+  const target = new Date(y, m - 1, d, 6, 0, 0);
+  const until = now < target ? sixAmBoundariesBetween(now, target) : 0;
+  const past = now >= target ? sixAmBoundariesBetween(target, now) : 0;
+  const from = counter.countdown_from ? fromSqliteUtc(counter.countdown_from) : null;
+  return {
+    count_mode: 'until',
+    target_date: counter.target_date,
+    target_label: counter.target_label || '',
+    days_until: until,
+    days_past: past,
+    countdown_total: from && from < target ? Math.max(1, sixAmBoundariesBetween(from, target)) : null,
+    target_status: until > 0 ? 'ahead' : past === 0 ? 'today' : 'passed'
+  };
+}
+
+// Holidays: the site-wide list of switched-on holidays, and which one is on today
+// HOLIDAY_DATE=YYYY-MM-DD pretends it's that day for holidays only, to preview a holiday's look
+const holidayNow = () => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(process.env.HOLIDAY_DATE || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date();
+};
+async function siteHolidays() {
+  const gs = await db.get('SELECT holiday_themes, holiday_set FROM global_settings WHERE id = 1');
+  const set = parseHolidaySet(gs?.holiday_set);
+  return { themesOn: !!gs?.holiday_themes, set, holiday: currentHoliday(set, holidayNow()) };
+}
+const holidayTheme = (h) => (h?.theme ? db.get('SELECT * FROM themes WHERE name = ?', [h.theme]) : null);
+
 // Public-facing shape of a tracker; owner-only fields added when `full`
 async function trackerView(counter, full = false) {
-  const theme = counter.theme_name
+  let theme = counter.theme_name
     ? await db.get('SELECT * FROM themes WHERE name = ?', [counter.theme_name])
     : null;
+  const hol = await siteHolidays();
+  const holidayOn = !!counter.holiday_themes && !!hol.holiday;
+  if (holidayOn) theme = await holidayTheme(hol.holiday) || theme;
   const view = {
     id: counter.id,
     slug: counter.slug,
@@ -720,6 +775,10 @@ async function trackerView(counter, full = false) {
     background_effect_level: counter.background_effect_level || 'normal',
     title_style: counter.title_style || 'match',
     title_icons: counter.title_icons || 'effect',
+    holiday_themes: !!counter.holiday_themes,
+    holiday: hol.holiday,
+    holiday_theme_active: holidayOn,
+    ...countdownFields(counter),
     theme
   };
   const off = await trackerOff(counter);
@@ -850,6 +909,7 @@ app.put('/api/counter/:id', async (req, res) => {
     if (subtitle !== undefined) updates.subtitle = String(subtitle).slice(0, 120);
     if (incident_type !== undefined) updates.incident_type = String(incident_type).slice(0, 80);
     if (is_public !== undefined) updates.is_public = is_public ? 1 : 0;
+    if (req.body.holiday_themes !== undefined) updates.holiday_themes = req.body.holiday_themes ? 1 : 0;
     if (theme_name !== undefined) {
       if (!await db.get('SELECT 1 FROM themes WHERE name = ?', [theme_name])) {
         return res.status(400).json({ error: 'Unknown theme' });
@@ -914,7 +974,7 @@ app.get('/api/counter/:id', async (req, res) => {
     }
     const off = await trackerOff(counter);
     if (off && !req.user?.isAdmin) return res.json(offView(counter, off));
-    res.json(counter.is_global ? counter : await trackerView(counter, canEditTracker(req.user, counter)));
+    res.json(counter.is_global ? { ...counter, ...countdownFields(counter) } : await trackerView(counter, canEditTracker(req.user, counter)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to load tracker' });
   }
@@ -1044,6 +1104,78 @@ app.post('/api/counter/:id/start-date', async (req, res) => {
     res.json({ success: true, days_since: days, start: start.toISOString() });
   } catch (err) {
     res.status(500).json({ error: 'Failed to set the start date' });
+  }
+});
+
+// Count up from the last incident ('since') or down to a date ('until').
+// Body: {mode: 'since'|'until', target_date?: 'YYYY-MM-DD', target_label?: '...'}. id may be 'global'.
+app.put('/api/counter/:id/count-mode', async (req, res) => {
+  try {
+    const counter = await resolveCounter(req.params.id);
+    if (!counter) return res.status(404).json({ error: 'Tracker not found' });
+    const allowed = counter.is_global ? !!req.user?.canEditSettings : canEditTracker(req.user, counter);
+    if (!allowed) return res.status(403).json({ error: counter.is_global ? 'Settings permission required' : 'Only the owner, a manager or an admin can change how this tracker counts' });
+    if (await offForChanges(req.user, counter, res)) return;
+
+    const mode = req.body?.mode;
+    if (!COUNT_MODES.includes(mode)) return res.status(400).json({ error: 'Mode must be since or until' });
+    const updates = { count_mode: mode };
+    if (req.body.target_label !== undefined) updates.target_label = String(req.body.target_label || '').trim().slice(0, 80) || null;
+    if (mode === 'until') {
+      const raw = req.body.target_date ?? counter.target_date;
+      const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw || ''));
+      if (!dm) return res.status(400).json({ error: 'Pick the date to count down to (YYYY-MM-DD)' });
+      const target = new Date(+dm[1], +dm[2] - 1, +dm[3], 6, 0, 0);
+      if (isNaN(target) || target.getMonth() !== +dm[2] - 1) return res.status(400).json({ error: 'That date does not exist' });
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      if (target < today) return res.status(400).json({ error: 'Pick today or a later date' });
+      if (sixAmBoundariesBetween(new Date(), target) >= 10000) return res.status(400).json({ error: 'That is too far away' });
+      updates.target_date = raw;
+      // Progress is measured from when this countdown was set
+      if (counter.count_mode !== 'until' || counter.target_date !== raw || !counter.countdown_from) updates.countdown_from = toSqliteUtc(new Date());
+    }
+    const cols = Object.keys(updates);
+    await db.run(`UPDATE counters SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`, [...Object.values(updates), counter.id]);
+    const after = await db.get('SELECT * FROM counters WHERE id = ?', [counter.id]);
+    const info = countdownFields(after);
+    await logAction(req.user.id, 'COUNT_MODE_SET', `${counter.is_global ? 'Main tracker' : counter.name}: ` +
+      (mode === 'until' ? `counting down to ${after.target_date}${after.target_label ? ` (${after.target_label})` : ''}` : 'counting days since the last incident'), getClientIp(req));
+    res.json({ success: true, ...info });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to change the count mode' });
+  }
+});
+
+// Holiday calendar for the settings screen, and the main tracker's holiday options
+app.get('/api/holidays', async (req, res) => {
+  try {
+    const hol = await siteHolidays();
+    res.json({ holiday_themes: hol.themesOn, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow()) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load holidays' });
+  }
+});
+
+// Body: {themes?: bool (main tracker switches to holiday themes), enabled?: [holiday ids]}
+app.put('/api/holidays', async (req, res) => {
+  try {
+    if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
+    const { themes, enabled } = req.body || {};
+    const updates = {};
+    if (themes !== undefined) updates.holiday_themes = themes ? 1 : 0;
+    if (enabled !== undefined) {
+      if (!Array.isArray(enabled) || enabled.some(id => !HOLIDAY_IDS.includes(id))) return res.status(400).json({ error: 'Unknown holiday' });
+      // Stored as a list; every holiday on is stored as null so new holidays are on by default
+      updates.holiday_set = enabled.length === HOLIDAY_IDS.length ? null : (enabled.join(',') || 'none');
+    }
+    const cols = Object.keys(updates);
+    if (!cols.length) return res.status(400).json({ error: 'Nothing to change' });
+    await db.run(`UPDATE global_settings SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = 1`, Object.values(updates));
+    await logAction(req.user.id, 'HOLIDAYS_CHANGED', JSON.stringify(req.body), getClientIp(req));
+    const hol = await siteHolidays();
+    res.json({ holiday_themes: hol.themesOn, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow()) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save holidays' });
   }
 });
 
@@ -1709,8 +1841,17 @@ const trackerStatusFields = (counter) => ({
   days_since: counter.days_since,
   longest_streak: Math.max(counter.longest_streak || 0, counter.days_since),
   last_reset_time: counter.last_reset_time ? fromSqliteUtc(counter.last_reset_time).toISOString() : null,
-  threat_level: threatCache.level
+  threat_level: threatCache.level,
+  ...countdownFields(counter)
 });
+// One line about a countdown, for Slack and MCP ("12 days until the audit (Dec 25, 2026)")
+const countdownText = (st, label) => {
+  const what = st.target_label || label || 'the target date';
+  const date = new Date(`${st.target_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  if (st.target_status === 'ahead') return `${plural(st.days_until, 'day')} until ${what} (${date})`;
+  if (st.target_status === 'today') return `${what} is today (${date})`;
+  return `${what} was ${plural(st.days_past, 'day')} ago (${date})`;
+};
 
 // POST /api/v1/reset   header X-API-Key: dsli_...   body {"reason": "..."}
 app.post('/api/v1/reset', async (req, res) => {
@@ -1810,6 +1951,7 @@ app.post('/api/v1/slack', slackBody, async (req, res) => {
       const when = st.last_reset_time
         ? new Date(st.last_reset_time).toLocaleString('en-US', { timeZone: TRACKER_TZ, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
         : 'never';
+      if (st.count_mode === 'until') return slackReply(res, `:calendar: *${st.tracker}: ${countdownText(st)}*`);
       const icon = st.days_since === 0 ? ':rotating_light:' : ':white_check_mark:';
       return slackReply(res, `${icon} *${st.tracker}: ${st.days_since} day${st.days_since === 1 ? '' : 's'}* since the last incident\n` +
         `Longest streak: ${st.longest_streak} day${st.longest_streak === 1 ? '' : 's'} · Last incident: ${when} · SANS ISC: ${st.threat_level.toUpperCase()}`);
@@ -1911,6 +2053,7 @@ async function mcpCallTool(name, args, ctx) {
   if (name === 'get_status') {
     await ensureIncrements();
     const st = trackerStatus(await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]));
+    if (st.count_mode === 'until') return mcpText(`${st.tracker} is counting down: ${countdownText(st)}.`, st);
     return mcpText(`${st.tracker}: ${plural(st.days_since, 'day')} since the last incident. Longest streak: ${plural(st.longest_streak, 'day')}. ` +
       `Last incident: ${easternTime(st.last_reset_time)}. SANS ISC threat level: ${st.threat_level}.`, st);
   }

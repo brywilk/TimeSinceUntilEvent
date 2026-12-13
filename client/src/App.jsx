@@ -11,7 +11,7 @@ import HistoryPage from './components/HistoryPage';
 import MatrixRain from './components/MatrixRain';
 import ElectricBolts from './components/ElectricBolts';
 import { TitleText, resolveTitleStyle, effectIcons, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './components/TitleStyles';
-import HeaderEffect, { resolveEffect, resolveBackground, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
+import HeaderEffect, { resolveEffect, resolveBackground, setHolidayDay, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
 
 const DEFAULT_TITLE = '⚠️ INCIDENT TRACKER ⚠️';
 const DEFAULT_SUBTITLE = 'Cyber Security Events';
@@ -66,6 +66,8 @@ function App() {
   const [footerText, setFooterText] = useState(''); // admins only
   const [sourceUrl, setSourceUrl] = useState(''); // admins only
   const [rotation, setRotation] = useState({ enabled: false, minutes: 60, pool: 'all' });
+  const [siteHoliday, setSiteHoliday] = useState(null); // today's holiday, if one is on
+  const [countMode, setCountMode] = useState(null); // main tracker's count mode, from the counter
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -141,6 +143,7 @@ function App() {
       setSiteConfig(data);
       setFooterText(data.footer_text || '');
       setSourceUrl(data.source_url || '');
+      setSiteHoliday(data.holiday || null);
       setRotation({
         enabled: !!data.theme_rotate_enabled,
         minutes: data.theme_rotate_minutes || 60,
@@ -221,16 +224,20 @@ function App() {
     }
   }, [view.theme]);
 
+  // Today's holiday (for the Holiday Calendar effect, and the candles on the menorah and kinara)
+  const holiday = publicTracker ? publicTracker.holiday : siteHoliday;
+  useEffect(() => { setHolidayDay(holiday); }, [holiday?.id, holiday?.day]);
+
   // A shared tracker can pick its own header effect; otherwise the main tracker's applies
   const fx = (() => {
     const chosen = effectPreview?.effect || (publicTracker ? publicTracker.header_effect : headerEffect) || DEFAULT_HEADER_EFFECT;
     const level = effectPreview?.level || (publicTracker ? publicTracker.header_effect_level : headerLevel) || 'normal';
-    return { ...resolveEffect(chosen, days, view.theme), level };
+    return { ...resolveEffect(chosen, days, view.theme, holiday), level };
   })();
   const bg = (() => {
     const chosen = effectPreview?.background || (publicTracker ? publicTracker.background_effect : background) || DEFAULT_BACKGROUND;
     const level = effectPreview?.backgroundLevel || (publicTracker ? publicTracker.background_effect_level : backgroundLevel) || 'normal';
-    return { actual: resolveBackground(chosen, days, view.theme), level };
+    return { actual: resolveBackground(chosen, days, view.theme, holiday), level };
   })();
   // Title wording style and the icons beside it
   const titleLook = (() => {
@@ -337,7 +344,7 @@ function App() {
             {publicTracker?.disabled && <div className="admin-off-banner">⏸ {publicTracker.disabled_reason}. Only admins see the count; turn it back on in ⚙ All Trackers.</div>}
             <GlobalCounter
               source={PUBLIC_SLUG ? `/api/t/${PUBLIC_SLUG}` : '/api/global-counter'}
-              onData={c => setDays(c?.days_since ?? null)}
+              onData={c => { setDays(c?.days_since ?? null); if (!PUBLIC_SLUG) setCountMode(c?.count_mode === 'until' ? c : null); }}
               incidentType={view.incident}
               incidentFontSize={incidentFontSize}
               timezone={timezone}
@@ -389,6 +396,8 @@ function App() {
           backgroundLevel={backgroundLevel}
           titleStyle={titleStyle}
           titleIcons={titleIcons}
+          holiday={siteHoliday}
+          countdown={countMode}
           onPreviewEffect={setEffectPreview}
           onOpenReset={() => { if (!isDesktop()) setPanelOpen(false); openForGlobal(setShowResetDialog); }}
           onOpenHistory={openHistory}

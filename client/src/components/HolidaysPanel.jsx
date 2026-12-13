@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react';
+import axios from 'axios';
+
+const shortRange = (start, end) => {
+  const a = new Date(`${start}T12:00:00`), b = new Date(`${end}T12:00:00`);
+  const md = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (start === end) return md(a);
+  return a.getMonth() === b.getMonth() ? `${md(a)} – ${b.getDate()}` : `${md(a)} – ${md(b)}`;
+};
+const away = (h) => (h.active ? 'ON NOW' : h.days_away === 0 ? 'today' : h.days_away === 1 ? 'tomorrow' : h.days_away != null ? `in ${h.days_away} days` : '');
+
+// Holiday themes for the main tracker, and which holidays count (also used by the Holiday Calendar effect)
+export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects }) {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    axios.get('/api/holidays').then(res => setData(res.data)).catch(err => fail(err, 'Failed to load holidays'));
+  }, []);
+
+  const save = async (changes, message) => {
+    setBusy(true);
+    try {
+      const res = await axios.put('/api/holidays', changes);
+      setData(res.data);
+      await onChanged?.();
+      if (message) flash(message);
+    } catch (err) {
+      fail(err, 'Failed to save holidays');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!data) return <p className="api-hint">Loading…</p>;
+  const enabled = new Set(data.enabled);
+  const toggle = (id) => {
+    const next = new Set(enabled);
+    next.has(id) ? next.delete(id) : next.add(id);
+    save({ enabled: data.holidays.map(h => h.id).filter(x => next.has(x)) });
+  };
+  const next = data.holidays.find(h => h.enabled && !h.active);
+
+  return (
+    <div className="holidays-panel">
+      <div className={`today-card ${data.current ? 'on' : ''}`}>
+        {data.current ? (
+          <>
+            <span className="today-emoji">{data.current.emoji}</span>
+            <div><strong>{data.current.name}</strong> is on now<div className="api-hint">until {shortRange(data.current.end, data.current.end)}</div></div>
+          </>
+        ) : (
+          <>
+            <span className="today-emoji">🗓️</span>
+            <div>No holiday today{next && <div className="api-hint">Next: {next.emoji} {next.name} {away(next)}</div>}</div>
+          </>
+        )}
+      </div>
+
+      <label className="switch-row">
+        <input type="checkbox" checked={data.holiday_themes} onChange={e => save({ themes: e.target.checked }, e.target.checked ? 'Holiday themes on' : 'Holiday themes off')} disabled={busy} />
+        <span className="switch" aria-hidden="true" />
+        <span>
+          <strong>Holiday themes</strong>
+          <span className="api-hint">During a holiday the main tracker switches to its theme, then goes back to your pick.</span>
+        </span>
+      </label>
+      <p className="api-hint">
+        For holiday animations, pick <strong>Holiday Calendar</strong> in{' '}
+        {onOpenEffects ? <button type="button" className="link-btn" onClick={onOpenEffects}>Effects</button> : 'Effects'}.
+        Shared trackers can turn holiday themes on in their own settings.
+      </p>
+
+      <div className="list-head">
+        <span>Holidays that count</span>
+        <span className="list-head-actions">
+          <button type="button" className="link-btn" onClick={() => save({ enabled: data.holidays.map(h => h.id) })} disabled={busy}>All</button>
+          <button type="button" className="link-btn" onClick={() => save({ enabled: [] })} disabled={busy}>None</button>
+        </span>
+      </div>
+      <ul className="holiday-list">
+        {data.holidays.map(h => (
+          <li key={h.id} className={`${h.active ? 'active' : ''} ${enabled.has(h.id) ? '' : 'off'}`}>
+            <label>
+              <input type="checkbox" checked={enabled.has(h.id)} onChange={() => toggle(h.id)} disabled={busy} />
+              <span className="holiday-emoji" aria-hidden="true">{h.emoji}</span>
+              <span className="holiday-main">
+                <span className="holiday-name">{h.name}</span>
+                <span className="holiday-meta">{h.start ? shortRange(h.start, h.end) : h.when} · {h.theme}</span>
+              </span>
+              <span className={`holiday-when ${h.active ? 'now' : ''}`}>{away(h)}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

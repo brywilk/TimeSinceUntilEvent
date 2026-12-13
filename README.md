@@ -8,32 +8,46 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 
 - **Main tracker** that counts up every day at **6:00 AM** in your time zone, with a longest-streak record and
   a progress bar toward beating it
+- **Days Until mode**: any tracker can count down to a date instead (an audit, a launch, a holiday), with a
+  label, a progress bar and the same 6:00 AM rollover; switch back to Days Since at any time
 - **Personal trackers** for every user (3 each by default, adjustable), each with its own share page
   (`/t/<slug>`), theme, header effect, links and public/private setting
 - **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view and
   log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers.
 - **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one
-- **Header effects** (40): Lightning (default), Thunderstorm, Rain, Snow, Aurora; natural disasters
+- **Header effects** (55): Lightning (default), Thunderstorm, Rain, Snow, Aurora; natural disasters
   (Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard); Blood Drip, Toxic
   Slime, Haunted Night; 8-Bit Loot, Synthwave Grid, Warp Speed; sports (Football, Basketball, Soccer,
   Baseball, Hockey, Stadium, Race Day); Glitch, Binary Rain, Radar Sweep, Packet Storm, Firewall; Fireflies,
-  Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks. Plus **Match Theme** (each theme has an
-  effect that suits it) and **Streak Mood** (on fire at 0 days, fireworks after a month). Three strengths,
-  live preview, and colors that follow the theme.
-- **Background effects**: the Matrix code rain (default) or any of 27 full-page effects, Match Theme,
-  Streak Mood or none; set separately from the header. The Matrix rain takes the theme's main color
+  Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks; holidays (New Year's, Lanterns, Hearts,
+  Shamrocks, Spring Eggs, Sprouts, Rainbow, Jack-o'-Lanterns, Marigolds, Diyas, Harvest, Menorah, String
+  Lights, Kinara). Plus **Match Theme** (each theme has an effect that suits it), **Streak Mood** (on fire at
+  0 days, fireworks after a month) and **Holiday Calendar** (today's holiday, otherwise Match Theme). Three
+  strengths, live preview, and colors that follow the theme. The menorah and kinara light one candle per
+  night of the holiday.
+- **Background effects**: the Matrix code rain (default) or any of 38 full-page effects, Match Theme,
+  Streak Mood, Holiday Calendar or none; set separately from the header. The Matrix rain takes the theme's main color
 - **Title wording**: how the tracker name moves. **Match Effect** (default) picks a style that suits the
   header effect, or choose one: Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
   Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain
 - **Title icons**: the emoji beside the name follow the header effect (⚠️ for lightning, 🌋 for volcano,
   🏈 for football…), or use the title's own emoji, or none
+- **Holidays**: 15 holidays (New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Earth
+  Day, Pride Month, Independence Day, Halloween, Día de los Muertos, Diwali, Thanksgiving, Hanukkah,
+  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and the tracker
+  switches to the holiday's theme while it's on, then goes back to your pick. Choose which holidays count.
+  Dates that move each year (Lunar New Year, Diwali, Hanukkah) are listed through 2030–2035
+- **Settings menu** built for finding things: a home screen with quick actions and grouped sections
+  (Tracker, Look & Feel, Content, Admin, Account) that show the current value, search (press `/`), each
+  section on its own page (Esc goes back), tabs for effects and for each shared tracker, and a save bar
+  that appears only when something has changed
 - **Start date**: set when the current streak began and the count is worked out from it, using the same
   6:00 AM rule; the record updates when that streak ends
 - **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
 - **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command** (`/incident`) and an **MCP server** for AI
   assistants, each with its own list of who may reset
 - **SANS ISC threat level** (Infocon) shown on the counter
-- **Themes** (59): Big Ten school colors, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming,
+- **Themes** (69): Big Ten school colors, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming,
   Terminal and Classic, with optional **random
   rotation** on a timer
 - **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
@@ -53,7 +67,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 | Own trackers (create up to the limit, edit, reset, delete, people, API keys) | | ✅ | ✅ | ✅ | ✅ |
 | Change own password | | ✅ | ✅ | ✅ | ✅ |
 | Log an incident / undo the latest reset / set the start date on the main tracker | | | ✅ | | ✅ |
-| Main tracker title, theme, header and background effects, title wording and icons, rotation, ticker, feeds | | | | ✅ | ✅ |
+| Main tracker title, count mode (since/until), theme, holidays, header and background effects, title wording and icons, rotation, ticker, feeds | | | | ✅ | ✅ |
 | Main tracker links, users, API keys, endpoints, database and backups, action log, clear record | | | | | ✅ |
 | All Trackers: turn trackers off, delete any tracker, set the trackers-per-person limit | | | | | ✅ |
 | See the footer text and source-code link | | | | | ✅ |
@@ -127,6 +141,7 @@ set -a; source .env; set +a; npm run dev
 | `CONFIG_DIR` | | Where the app saves a database location chosen in the app (default `./data`) |
 | `MAX_RESTORE_UPLOAD` | | Largest database file accepted for restore by upload (default `200mb`) |
 | `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
+| `HOLIDAY_DATE` | | For testing only: `YYYY-MM-DD` makes holidays act as if it were that day, to preview a holiday's theme and effects (default: today) |
 
 **Secrets** (`JWT_SECRET`, `SLACK_SIGNING_SECRET`, `ADMIN_INITIAL_PASSWORD`) go in `flyctl secrets set NAME=value`.
 **Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `SOURCE_URL`, `LOGIN_COUNTRIES`, `TRACKER_URL`, `TRACKER_TIMEZONE`, the MCP and Slack lists) can go in the
@@ -245,7 +260,7 @@ the main tracker.
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `POST` | `/api/v1/reset` | `{"reason": "..."}` | Resets the key's tracker to 0. One reset per minute per key. Sending the same reason as the latest reset within 10 minutes returns `duplicate: true` and doesn't reset again. |
-| `GET` | `/api/v1/status` | | `{tracker, days_since, longest_streak, last_reset_time, threat_level}` |
+| `GET` | `/api/v1/status` | | `{tracker, days_since, longest_streak, last_reset_time, threat_level, count_mode}`, plus the countdown fields when counting down (Slack and MCP status then say how many days are left) |
 | `GET` | `/api/v1/history?limit=10` | | `{tracker, incidents: [{id, reason, reset_at, streak_days}]}`, newest first (limit 1–50) |
 | `POST` | `/api/v1/mcp` | MCP JSON-RPC | MCP server; see [MCP setup](#-mcp-setup) |
 | `POST` | `/api/v1/slack?key=dsli_...` | Slack form post | Slack slash command; see [Slack setup](#-slack-setup) |
@@ -272,9 +287,10 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/api/health` | `{ok, awakeWindow}` |
-| `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak |
-| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation |
-| `GET` | `/api/global-theme` | Active theme colors |
+| `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak, plus `count_mode` and, when counting down, `target_date, target_label, days_until, days_past, countdown_total, target_status` (`ahead`, `today` or `passed`) |
+| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes`, `holiday_set` |
+| `GET` | `/api/global-theme` | Active theme colors; during a holiday with holiday themes on, the holiday's theme plus `holiday` and `base_theme` |
+| `GET` | `/api/holidays` | `{holiday_themes, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
 | `GET` | `/api/themes` | All themes with category |
 | `GET` | `/api/t/:slug` | A shared tracker (private ones only for owner/admin) |
 | `GET` | `/api/counter/:id` | A tracker by id |
@@ -299,7 +315,8 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 |---|---|---|---|
 | `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
 | `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
-| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, holiday_themes, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
+| `PUT` | `/api/counter/:id/count-mode` | `{mode: "since"\|"until", target_date?: "YYYY-MM-DD", target_label?}`: `until` needs a date of today or later. Returns the countdown fields. Use `global` as the id for the main tracker | Main tracker: settings permission. Others: owner, manager or admin |
 | `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
 | `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
@@ -331,7 +348,8 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
-| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, theme, mood, none`. `background`: `matrix`, `theme`, `mood`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
+| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool, enabled?: [ids]}`: ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)

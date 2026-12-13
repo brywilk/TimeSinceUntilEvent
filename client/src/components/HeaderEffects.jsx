@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import './HeaderEffects.css';
+import { HOLIDAY_ENGINE, HOLIDAY_EFFECT_LIST } from './HolidayEffects';
+export { setHolidayDay } from './HolidayEffects';
 
 // Animated backdrops for the title bar. Lightning (the default) is drawn by ElectricBolts;
 // everything else is drawn here on one canvas behind the title. Each effect is a small object:
@@ -46,6 +48,8 @@ export const HEADER_EFFECTS = [
   { id: 'leaves', label: 'Autumn Leaves', group: 'Calm', hint: 'Falling leaves in fall colors' },
   { id: 'confetti', label: 'Confetti', group: 'Party', hint: 'Celebrate a clean streak' },
   { id: 'fireworks', label: 'Fireworks', group: 'Party', hint: 'Rockets burst over the title' },
+  ...HOLIDAY_EFFECT_LIST.map(e => ({ ...e, group: 'Holiday' })),
+  { id: 'holiday', label: 'Holiday Calendar', group: 'Smart', hint: "Shows the effect for today's holiday (Holidays settings pick which ones count); on other days it matches the theme" },
   { id: 'theme', label: 'Match Theme', group: 'Smart', hint: "Follows the theme: Arctic gets a blizzard, Gridiron gets football, Halloween gets a haunted night, and so on (changes with theme rotation too)" },
   { id: 'mood', label: 'Streak Mood', group: 'Smart', hint: 'Changes with the count: on fire at 0 days, stormy for the first few, calm after two weeks, fireworks after a month' },
   { id: 'none', label: 'None', group: 'Off', hint: 'Just the title' }
@@ -56,7 +60,8 @@ export const DEFAULT_HEADER_EFFECT = 'lightning';
 export const DEFAULT_BACKGROUND = 'matrix';
 const BG_IDS = ['rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami', 'tornado', 'volcano',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary', 'network', 'firewall',
-  'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks'];
+  'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks',
+  'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'pumpkins', 'marigolds', 'harvest', 'lights'];
 const BG_LABELS = { firewall: 'Embers', binary: 'Binary Columns', stadium: 'Spotlights' };
 export const BACKGROUND_EFFECTS = [
   { id: 'matrix', label: 'Matrix Code', group: 'Classic', hint: 'Falling code in the theme color' },
@@ -66,13 +71,19 @@ export const BACKGROUND_EFFECTS = [
   }),
   { id: 'theme', label: 'Match Theme', group: 'Smart', hint: 'Follows the theme, like the header option' },
   { id: 'mood', label: 'Streak Mood', group: 'Smart', hint: 'Changes with the count, like the header option' },
+  { id: 'holiday', label: 'Holiday Calendar', group: 'Smart', hint: "Today's holiday, like the header option; otherwise matches the theme" },
   { id: 'none', label: 'None', group: 'Off', hint: 'A plain background' }
 ];
 // What Match Theme / Streak Mood give for the background, where the header pick doesn't suit a full page
-const BG_FALLBACK = { earthquake: 'meteors', football: 'stadium', basketball: 'stadium', soccer: 'stadium', baseball: 'stadium', hockey: 'blizzard', racing: 'warp', radar: 'network', lightning: 'matrix', storm: 'rain' };
-export function resolveBackground(choice, days, theme) {
+const BG_FALLBACK = { earthquake: 'meteors', football: 'stadium', basketball: 'stadium', soccer: 'stadium', baseball: 'stadium', hockey: 'blizzard', racing: 'warp', radar: 'network', lightning: 'matrix', storm: 'rain', diyas: 'fireflies', menorah: 'snow', kinara: 'confetti' };
+const smartEffect = (id, days, theme, holiday) =>
+  id === 'mood' ? moodEffect(days)
+  : id === 'theme' ? themeEffect(theme)
+  : id === 'holiday' ? (holiday?.effect || themeEffect(theme))
+  : id;
+export function resolveBackground(choice, days, theme, holiday) {
   const id = BACKGROUND_EFFECTS.some(e => e.id === choice) ? choice : DEFAULT_BACKGROUND;
-  let actual = id === 'mood' ? moodEffect(days) : id === 'theme' ? themeEffect(theme) : id;
+  let actual = smartEffect(id, days, theme, holiday);
   actual = BG_FALLBACK[actual] || actual;
   return actual;
 }
@@ -100,18 +111,20 @@ const THEME_EFFECTS = {
   '8-Bit Classic': 'arcade', 'Power-Up': 'arcade', 'Hero of the Woods': 'fireflies', 'Pocket Monochrome': 'arcade', 'Purple Cube': 'warp',
   'Deep Forest': 'leaves', 'Ocean Depths': 'bubbles', 'Desert Sun': 'sandstorm', 'Arctic': 'blizzard', 'Volcanic': 'volcano', 'Aurora Borealis': 'aurora', 'Storm Front': 'storm',
   'Gridiron': 'football', 'Hardwood': 'basketball', 'Ice Rink': 'hockey', 'Ballpark': 'baseball', 'Pitch': 'soccer', 'Race Day': 'racing', 'Golden Trophy': 'confetti',
-  'Halloween': 'haunted', 'Blood Moon': 'blood', 'Toxic Waste': 'slime', 'Graveyard': 'haunted',
+  'Halloween': 'pumpkins', 'Blood Moon': 'blood', 'Toxic Waste': 'slime', 'Graveyard': 'haunted',
   'Amber Terminal': 'binary', 'Blueprint': 'network', 'Mainframe': 'radar', 'Home Computer': 'arcade',
-  'Winter Holiday': 'snow', 'Independence': 'fireworks', 'Valentine': 'sakura', 'Lucky Clover': 'confetti',
+  'Winter Holiday': 'lights', 'Independence': 'fireworks', 'Valentine': 'hearts', 'Lucky Clover': 'shamrocks',
+  "New Year's Eve": 'newyear', 'Lunar New Year': 'lanterns', 'Spring Bloom': 'eggs', 'Earth Day': 'sprouts', 'Pride': 'rainbow',
+  'Día de los Muertos': 'marigolds', 'Diwali': 'diyas', 'Thanksgiving': 'harvest', 'Hanukkah': 'menorah', 'Kwanzaa': 'kinara',
   'Deep Space': 'meteors', 'Fault Line': 'earthquake', 'Twister': 'tornado'
 };
-const CATEGORY_EFFECTS = { 'Big Ten': 'stadium', 'Sports': 'stadium', 'Cyberpunk': 'glitch', 'Retro Gaming': 'arcade', 'Nature': 'fireflies', 'Spooky': 'haunted', 'Terminal': 'binary', 'Holiday': 'snow' };
+const CATEGORY_EFFECTS = { 'Big Ten': 'stadium', 'Sports': 'stadium', 'Cyberpunk': 'glitch', 'Retro Gaming': 'arcade', 'Nature': 'fireflies', 'Spooky': 'haunted', 'Terminal': 'binary', 'Holiday': 'confetti' };
 export const themeEffect = (theme) => THEME_EFFECTS[theme?.name] || CATEGORY_EFFECTS[theme?.category] || DEFAULT_HEADER_EFFECT;
 
 // Which drawn effect a setting resolves to, and whether the lightning bolts show with it
-export function resolveEffect(effect, days, theme) {
+export function resolveEffect(effect, days, theme, holiday) {
   const id = HEADER_EFFECTS.some(e => e.id === effect) ? effect : DEFAULT_HEADER_EFFECT;
-  const actual = id === 'mood' ? moodEffect(days) : id === 'theme' ? themeEffect(theme) : id;
+  const actual = smartEffect(id, days, theme, holiday);
   return { actual, bolts: actual === 'lightning' || actual === 'storm' };
 }
 
@@ -1157,7 +1170,7 @@ const SPORTS = {
     }
   }
 };
-Object.assign(ENGINE, DISASTERS, SPORTS);
+Object.assign(ENGINE, DISASTERS, SPORTS, HOLIDAY_ENGINE);
 
 // A thunderstorm is heavy rain; the bolts come from ElectricBolts
 ENGINE.storm = { ...ENGINE.rain, count: (w) => w / 3 };

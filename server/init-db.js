@@ -114,7 +114,17 @@ const THEMES = [
   ['Winter Holiday', 'Holiday', '#E53935', '#2E7D32', '#0A140C', '#FFD54F', '#FFFFFF', '#FF8A80'],
   ['Independence', 'Holiday', '#E63946', '#1D4ED8', '#070B1F', '#FFFFFF', '#F8FAFC', '#FFD000'],
   ['Valentine', 'Holiday', '#FF4D8D', '#B5179E', '#1A0611', '#FFC2D6', '#FFE6EF', '#FFD000'],
-  ['Lucky Clover', 'Holiday', '#2ECC71', '#1E8449', '#06140B', '#F1C40F', '#E8F8EF', '#FF5252']
+  ['Lucky Clover', 'Holiday', '#2ECC71', '#1E8449', '#06140B', '#F1C40F', '#E8F8EF', '#FF5252'],
+  ["New Year's Eve", 'Holiday', '#FFD166', '#C0C0C0', '#07070F', '#FFF3B0', '#F8F8FF', '#FF4D6D'],
+  ['Lunar New Year', 'Holiday', '#FF3B30', '#B8860B', '#1A0505', '#FFD700', '#FFF4E0', '#FF9F0A'],
+  ['Spring Bloom', 'Holiday', '#F9A8D4', '#86EFAC', '#140F1A', '#FDE68A', '#FDF4FF', '#FB7185'],
+  ['Earth Day', 'Holiday', '#34D399', '#2563EB', '#04130E', '#A7F3D0', '#ECFDF5', '#F59E0B'],
+  ['Pride', 'Holiday', '#FF5FA2', '#7C3AED', '#0E0A16', '#FFD23F', '#FFFFFF', '#FF3B30'],
+  ['Día de los Muertos', 'Holiday', '#FF8C00', '#C026D3', '#12061A', '#FFD000', '#FFF1F2', '#E11D48'],
+  ['Diwali', 'Holiday', '#FF9933', '#B5179E', '#140716', '#FFD166', '#FFF8E7', '#FF4D4D'],
+  ['Thanksgiving', 'Holiday', '#E07A2E', '#8B4513', '#140C05', '#F4C430', '#FFF3E0', '#C0392B'],
+  ['Hanukkah', 'Holiday', '#4DA3FF', '#C0C7D1', '#050B1A', '#FFE08A', '#F0F6FF', '#FF6B6B'],
+  ['Kwanzaa', 'Holiday', '#E53935', '#2E7D32', '#0A0A0A', '#FFC107', '#FFFFFF', '#FF7043']
 ];
 
 export const DEFAULT_FEEDS = [

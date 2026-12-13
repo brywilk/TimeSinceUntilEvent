@@ -403,3 +403,13 @@
   border: 1px dashed var(--danger-color);
   color: var(--danger-color);
 }
+
+/* Countdown: the target day gets a celebratory pulse instead of the incident throb */
+.is-today .big-number {
+  -webkit-text-stroke-color: var(--primary-color);
+  text-shadow:
+    0 0 8px var(--primary-color),
+    0 0 24px var(--primary-color),
+    0 0 60px color-mix(in srgb, var(--primary-color) 60%, transparent);
+  animation: critical-throb 1.2s ease-in-out infinite;
+}

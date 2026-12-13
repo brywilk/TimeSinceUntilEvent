@@ -4,6 +4,7 @@ import ApiTokens from './ApiTokens';
 import PeoplePanel from './PeoplePanel';
 import StartDatePanel from './StartDatePanel';
 import EffectPicker from './EffectPicker';
+import CountModePanel from './CountModePanel';
 import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
 import { getDefaultTheme } from '../siteConfig';
@@ -18,6 +19,7 @@ const toForm = (t) => ({
   slug: t.slug || '',
   theme_name: t.theme_name || '',
   is_public: !!t.is_public,
+  holiday_themes: !!t.holiday_themes,
   header_effect: t.header_effect || 'lightning',
   header_effect_level: t.header_effect_level || 'normal',
   background_effect: t.background_effect || DEFAULT_BACKGROUND,
@@ -30,11 +32,12 @@ const toForm = (t) => ({
 function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
   const [form, setForm] = useState(() => toForm(tracker));
   const [busy, setBusy] = useState(false);
-  const [extra, setExtra] = useState(null); // 'people' | 'keys'
+  const [tab, setTab] = useState('details');
   const canEdit = !!tracker.can_edit;
   const off = !!tracker.disabled;
-  const toggle = (k) => setExtra(e => (e === k ? null : k));
   useEffect(() => setForm(toForm(tracker)), [tracker.id]);
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(tracker));
+  const countingDown = tracker.count_mode === 'until';
 
   const set = (field, value) => setForm(f => ({ ...f, [field]: value }));
   const setLink = (i, field, value) => setForm(f => ({ ...f, links: f.links.map((l, j) => (j === i ? { ...l, [field]: value } : l)) }));
@@ -106,88 +109,130 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
     );
   }
 
+  const TABS = [['details', 'Details'], ['count', 'Count'], ['look', 'Look'], ['links', 'Links'], ['people', 'People'], ['keys', 'API']];
   return (
     <div className="tracker-editor">
       {off && <p className="off-note">⏸ {tracker.disabled_reason}. Its page says it's off; resets, edits and its API keys don't work until an admin turns it back on.</p>}
-      <div className="settings-group">
-        <label>Name:</label>
-        <input type="text" value={form.name} maxLength={80} onChange={e => set('name', e.target.value)} disabled={busy} />
+      <div className="tabs tabs-wrap" role="tablist" aria-label="Tracker settings">
+        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      <div className="settings-group">
-        <label>Subtitle:</label>
-        <input type="text" value={form.subtitle} maxLength={120} onChange={e => set('subtitle', e.target.value)} disabled={busy} />
-      </div>
-      <div className="settings-group">
-        <label>Tracker Type:</label>
-        <input type="text" value={form.incident_type} maxLength={80} onChange={e => set('incident_type', e.target.value)} disabled={busy} />
-      </div>
-      <div className="settings-group">
-        <label>Share Link:</label>
-        <div className="slug-input">
-          <span>/t/</span>
-          <input type="text" value={form.slug} onChange={e => set('slug', e.target.value.toLowerCase())} disabled={busy} />
-        </div>
-      </div>
-      <div className="settings-group">
-        <label>Theme:</label>
-        <select value={form.theme_name} onChange={e => set('theme_name', e.target.value)} disabled={busy}>
-          {!form.theme_name && <option value="">Default ({getDefaultTheme()})</option>}
-          {grouped.map(([cat, list]) => (
-            <optgroup key={cat} label={cat}>
-              {list.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
-            </optgroup>
+
+      {tab === 'details' && (
+        <>
+          <div className="settings-group">
+            <label>Name</label>
+            <input type="text" value={form.name} maxLength={80} onChange={e => set('name', e.target.value)} disabled={busy} />
+          </div>
+          <div className="settings-group">
+            <label>Subtitle</label>
+            <input type="text" value={form.subtitle} maxLength={120} onChange={e => set('subtitle', e.target.value)} disabled={busy} />
+          </div>
+          <div className="settings-group">
+            <label>Tracker type</label>
+            <input type="text" value={form.incident_type} maxLength={80} onChange={e => set('incident_type', e.target.value)} disabled={busy} />
+          </div>
+          <div className="settings-group">
+            <label>Share link</label>
+            <div className="slug-input">
+              <span>/t/</span>
+              <input type="text" value={form.slug} onChange={e => set('slug', e.target.value.toLowerCase())} disabled={busy} />
+            </div>
+          </div>
+          <label className="switch-row">
+            <input type="checkbox" checked={form.is_public} onChange={e => set('is_public', e.target.checked)} disabled={busy} />
+            <span className="switch" aria-hidden="true" />
+            <span><strong>Public</strong><span className="api-hint">Anyone with the link can view it</span></span>
+          </label>
+          {tracker.can_delete && (
+            <details className="card-block danger-zone">
+              <summary>Danger zone</summary>
+              <button className="reset-btn" onClick={remove}>🗑 DELETE THIS TRACKER</button>
+            </details>
+          )}
+        </>
+      )}
+
+      {tab === 'count' && (
+        <>
+          <CountModePanel counterId={tracker.id} current={tracker} fallbackLabel={tracker.incident_type} onSaved={onSaved} flash={flash} fail={fail} />
+          {countingDown ? (
+            <p className="api-hint">Logging incidents and the start date apply when counting days since.</p>
+          ) : (
+            <>
+              {!off && <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>}
+              <StartDatePanel counterId={tracker.id} name={`"${tracker.name}"`} onDone={onSaved} flash={flash} fail={fail} />
+            </>
+          )}
+        </>
+      )}
+
+      {tab === 'look' && (
+        <>
+          <div className="settings-group">
+            <label>Theme</label>
+            <select value={form.theme_name} onChange={e => set('theme_name', e.target.value)} disabled={busy}>
+              {!form.theme_name && <option value="">Default ({getDefaultTheme()})</option>}
+              {grouped.map(([cat, list]) => (
+                <optgroup key={cat} label={cat}>
+                  {list.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          <label className="switch-row">
+            <input type="checkbox" checked={form.holiday_themes} onChange={e => set('holiday_themes', e.target.checked)} disabled={busy} />
+            <span className="switch" aria-hidden="true" />
+            <span><strong>Holiday themes</strong><span className="api-hint">During a holiday, switch to its theme{tracker.holiday ? ` (now: ${tracker.holiday.emoji} ${tracker.holiday.name})` : ''}</span></span>
+          </label>
+          <label className="tracker-sub-label">Header effect</label>
+          <EffectPicker
+            effect={form.header_effect}
+            level={form.header_effect_level}
+            onPick={(effect, level) => setForm(f => ({ ...f, header_effect: effect, header_effect_level: level }))}
+            disabled={busy}
+          />
+          <label className="tracker-sub-label">Title wording</label>
+          <EffectPicker options={TITLE_STYLES} defaultId={DEFAULT_TITLE_STYLE} levels={false} effect={form.title_style}
+            onPick={(v) => setForm(f => ({ ...f, title_style: v }))} disabled={busy} />
+          <label className="tracker-sub-label">Title icons</label>
+          <EffectPicker options={TITLE_ICON_MODES} defaultId={DEFAULT_TITLE_ICONS} levels={false} showGroups={false} effect={form.title_icons}
+            onPick={(v) => setForm(f => ({ ...f, title_icons: v }))} disabled={busy} />
+          <label className="tracker-sub-label">Background</label>
+          <EffectPicker
+            options={BACKGROUND_EFFECTS}
+            defaultId={DEFAULT_BACKGROUND}
+            effect={form.background_effect}
+            level={form.background_effect_level}
+            onPick={(effect, level) => setForm(f => ({ ...f, background_effect: effect, background_effect_level: level }))}
+            disabled={busy}
+          />
+        </>
+      )}
+
+      {tab === 'links' && (
+        <>
+          <p className="api-hint">Up to {MAX_LINKS} links shown in this tracker's menu.</p>
+          {form.links.map((l, i) => (
+            <div key={i} className="status-page-item">
+              <input type="text" placeholder={`Label ${i + 1}`} value={l.label} maxLength={40} onChange={e => setLink(i, 'label', e.target.value)} disabled={busy} />
+              <input type="text" placeholder="https://..." value={l.url} onChange={e => setLink(i, 'url', e.target.value)} disabled={busy} />
+            </div>
           ))}
-        </select>
-      </div>
-      <div className="settings-group checkbox-group">
-        <label>
-          <input type="checkbox" checked={form.is_public} onChange={e => set('is_public', e.target.checked)} disabled={busy} />
-          Public (anyone with the link can view)
-        </label>
-      </div>
+        </>
+      )}
 
-      <label className="tracker-sub-label">Header Effect:</label>
-      <EffectPicker
-        effect={form.header_effect}
-        level={form.header_effect_level}
-        onPick={(effect, level) => setForm(f => ({ ...f, header_effect: effect, header_effect_level: level }))}
-        disabled={busy}
-      />
-      <label className="tracker-sub-label">Title Wording:</label>
-      <EffectPicker options={TITLE_STYLES} defaultId={DEFAULT_TITLE_STYLE} levels={false} effect={form.title_style}
-        onPick={(v) => setForm(f => ({ ...f, title_style: v }))} disabled={busy} />
-      <label className="tracker-sub-label">Title Icons:</label>
-      <EffectPicker options={TITLE_ICON_MODES} defaultId={DEFAULT_TITLE_ICONS} levels={false} showGroups={false} effect={form.title_icons}
-        onPick={(v) => setForm(f => ({ ...f, title_icons: v }))} disabled={busy} />
-      <label className="tracker-sub-label">Background:</label>
-      <EffectPicker
-        options={BACKGROUND_EFFECTS}
-        defaultId={DEFAULT_BACKGROUND}
-        effect={form.background_effect}
-        level={form.background_effect_level}
-        onPick={(effect, level) => setForm(f => ({ ...f, background_effect: effect, background_effect_level: level }))}
-        disabled={busy}
-      />
+      {tab === 'people' && <PeoplePanel tracker={tracker} flash={flash} fail={fail} />}
+      {tab === 'keys' && <ApiTokens counterId={tracker.id} />}
 
-      <label className="tracker-sub-label">Links:</label>
-      {form.links.map((l, i) => (
-        <div key={i} className="status-page-item">
-          <input type="text" placeholder={`Label ${i + 1}`} value={l.label} maxLength={40} onChange={e => setLink(i, 'label', e.target.value)} disabled={busy} />
-          <input type="text" placeholder="https://..." value={l.url} onChange={e => setLink(i, 'url', e.target.value)} disabled={busy} />
+      {dirty && (
+        <div className="sticky-actions">
+          <span className="unsaved-dot">Unsaved changes</span>
+          <div className="pw-row">
+            <button type="button" onClick={() => setForm(toForm(tracker))} disabled={busy}>✕ Discard</button>
+            <button type="button" className="primary" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : '✓ Save'}</button>
+          </div>
         </div>
-      ))}
-
-      <button className="save-btn" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'SAVING...' : '✓ SAVE'}</button>
-      <div className="tracker-actions">
-        {!off && <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>}
-        <button className="reset-btn" onClick={() => toggle('start')}>📅 START {extra === 'start' ? '▾' : '▸'}</button>
-        <button className="reset-btn" onClick={() => toggle('people')}>👥 PEOPLE {extra === 'people' ? '▾' : '▸'}</button>
-        <button className="reset-btn" onClick={() => toggle('keys')}>🔑 API {extra === 'keys' ? '▾' : '▸'}</button>
-        {tracker.can_delete && <button className="reset-btn" onClick={remove}>🗑 DELETE</button>}
-      </div>
-      {extra === 'start' && <StartDatePanel counterId={tracker.id} name={`"${tracker.name}"`} onDone={onSaved} flash={flash} fail={fail} />}
-      {extra === 'people' && <PeoplePanel tracker={tracker} flash={flash} fail={fail} />}
-      {extra === 'keys' && <ApiTokens counterId={tracker.id} />}
+      )}
     </div>
   );
 }
@@ -239,7 +284,9 @@ export default function MyTrackers({ themes, user, flash, fail }) {
       {trackers.map(t => (
         <div key={t.id} className={`tracker-card ${editing === t.id ? 'open' : ''}`}>
           <div className="tracker-row">
-            <div className="tracker-days" title="Days since last incident">{t.days_since}</div>
+            {t.count_mode === 'until'
+              ? <div className="tracker-days countdown" title="Days until the target date">{t.target_status === 'passed' ? t.days_past : t.days_until}</div>
+              : <div className="tracker-days" title="Days since last incident">{t.days_since}</div>}
             <div className="tracker-meta">
               <div className="tracker-name">
                 <span className="tracker-name-text" title={t.name}>{t.name}</span>
@@ -247,7 +294,11 @@ export default function MyTrackers({ themes, user, flash, fail }) {
                 {!t.is_public && <span className="private-badge">PRIVATE</span>}
                 {t.disabled && <span className="private-badge off-badge">OFF</span>}
               </div>
-              <div className="tracker-sub">🏆 record {Math.max(t.longest_streak || 0, t.days_since)}d · /t/{t.slug}</div>
+              <div className="tracker-sub">
+                {t.count_mode === 'until'
+                  ? `⏳ ${t.target_status === 'ahead' ? 'until' : t.target_status === 'today' ? 'today:' : 'since'} ${new Date(`${t.target_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                  : `🏆 record ${Math.max(t.longest_streak || 0, t.days_since)}d`} · /t/{t.slug}
+              </div>
             </div>
           </div>
           <div className="tracker-buttons">

@@ -337,7 +337,7 @@ body {
 .content.with-sidebar,
 .top-bar.with-sidebar,
 .footer-bar.with-sidebar {
-  margin-left: 280px;
+  margin-left: var(--panel-w, 340px);
 }
 
 .global-section {

@@ -30,7 +30,9 @@ const STYLE_FOR_EFFECT = {
   blood: 'haunted', slime: 'broken', haunted: 'haunted', arcade: 'bounce', synthwave: 'chrome', warp: 'shimmer',
   football: 'heartbeat', basketball: 'bounce', soccer: 'bounce', baseball: 'heartbeat', hockey: 'frozen', stadium: 'heartbeat', racing: 'chrome',
   glitch: 'glitch', binary: 'decrypt', radar: 'typewriter', network: 'decrypt', firewall: 'burning',
-  fireflies: 'steady', bubbles: 'wave', sakura: 'wave', leaves: 'wave', confetti: 'bounce', fireworks: 'shimmer', none: 'steady'
+  fireflies: 'steady', bubbles: 'wave', sakura: 'wave', leaves: 'wave', confetti: 'bounce', fireworks: 'shimmer', none: 'steady',
+  newyear: 'shimmer', lanterns: 'shimmer', hearts: 'heartbeat', shamrocks: 'bounce', eggs: 'bounce', sprouts: 'wave', rainbow: 'wave',
+  pumpkins: 'haunted', marigolds: 'wave', diyas: 'shimmer', harvest: 'steady', menorah: 'shimmer', lights: 'shimmer', kinara: 'steady'
 };
 export const resolveTitleStyle = (style, effect) =>
   style && style !== 'match' && TITLE_STYLES.some(s => s.id === style) ? style : STYLE_FOR_EFFECT[effect] || 'surge';
@@ -52,7 +54,10 @@ const EFFECT_ICONS = {
   stadium: ['🏟️', '📣'], racing: ['🏁', '🏎️'],
   glitch: ['📟', '⚠️'], binary: ['💾', '🖥️'], radar: ['📡', '🛰️'], network: ['🌐', '🛡️'], firewall: ['🔥', '🧱'],
   fireflies: ['✨', '🌙'], bubbles: ['🫧', '🐠'], sakura: ['🌸', '🌸'], leaves: ['🍂', '🍁'],
-  confetti: ['🎉', '🎊'], fireworks: ['🎆', '🎇'], none: ['⚠️', '⚠️']
+  confetti: ['🎉', '🎊'], fireworks: ['🎆', '🎇'], none: ['⚠️', '⚠️'],
+  newyear: ['🥂', '🎆'], lanterns: ['🏮', '🧧'], hearts: ['💘', '💖'], shamrocks: ['☘️', '🍀'], eggs: ['🐣', '🌷'],
+  sprouts: ['🌱', '🌍'], rainbow: ['🌈', '✨'], pumpkins: ['🎃', '🦇'], marigolds: ['💀', '🌼'], diyas: ['🪔', '✨'],
+  harvest: ['🦃', '🍂'], menorah: ['🕎', '✨'], lights: ['🎄', '🎁'], kinara: ['🕯️', '🌽']
 };
 export const effectIcons = (effect) => EFFECT_ICONS[effect] || EFFECT_ICONS.lightning;
 
