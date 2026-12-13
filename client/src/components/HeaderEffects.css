@@ -22,3 +22,25 @@
 @media (prefers-reduced-motion: reduce) {
   .top-bar.fx-glitching .title-section h1 { animation: none; }
 }
+
+/* Earthquake: the title rattles during a tremor */
+.top-bar.fx-quaking .title-section { animation: fx-quake 0.09s linear infinite; }
+@keyframes fx-quake {
+  0% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-3px, 1px) rotate(-0.4deg); }
+  50% { transform: translate(2px, -2px) rotate(0.3deg); }
+  75% { transform: translate(-1px, 2px) rotate(-0.2deg); }
+  100% { transform: translate(0, 0) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-bar.fx-quaking .title-section { animation: none; }
+}
+
+/* The same effects as the page background, behind everything */
+.page-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.55;
+}

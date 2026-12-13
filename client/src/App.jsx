@@ -10,7 +10,7 @@ import AdminSidebar from './components/AdminSidebar';
 import HistoryPage from './components/HistoryPage';
 import MatrixRain from './components/MatrixRain';
 import ElectricBolts from './components/ElectricBolts';
-import HeaderEffect, { resolveEffect, DEFAULT_HEADER_EFFECT } from './components/HeaderEffects';
+import HeaderEffect, { resolveEffect, resolveBackground, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
 
 const DEFAULT_TITLE = '⚠️ INCIDENT TRACKER ⚠️';
 const DEFAULT_SUBTITLE = 'Cyber Security Events';
@@ -56,6 +56,8 @@ function App() {
   const [tickerTitle, setTickerTitle] = useState(DEFAULT_TICKER_TITLE);
   const [headerEffect, setHeaderEffect] = useState(DEFAULT_HEADER_EFFECT);
   const [headerLevel, setHeaderLevel] = useState('normal');
+  const [background, setBackground] = useState(DEFAULT_BACKGROUND);
+  const [backgroundLevel, setBackgroundLevel] = useState('normal');
   const [effectPreview, setEffectPreview] = useState(null); // live preview while choosing in settings
   const [days, setDays] = useState(null); // for Streak Mood
   const [footerText, setFooterText] = useState(''); // admins only
@@ -128,6 +130,8 @@ function App() {
       setTickerTitle(data.ticker_title || DEFAULT_TICKER_TITLE);
       setHeaderEffect(data.header_effect || DEFAULT_HEADER_EFFECT);
       setHeaderLevel(data.header_effect_level || 'normal');
+      setBackground(data.background_effect || DEFAULT_BACKGROUND);
+      setBackgroundLevel(data.background_effect_level || 'normal');
       setEffectPreview(null);
       setSiteConfig(data);
       setFooterText(data.footer_text || '');
@@ -216,7 +220,12 @@ function App() {
   const fx = (() => {
     const chosen = effectPreview?.effect || (publicTracker ? publicTracker.header_effect : headerEffect) || DEFAULT_HEADER_EFFECT;
     const level = effectPreview?.level || (publicTracker ? publicTracker.header_effect_level : headerLevel) || 'normal';
-    return { ...resolveEffect(chosen, days), level };
+    return { ...resolveEffect(chosen, days, view.theme), level };
+  })();
+  const bg = (() => {
+    const chosen = effectPreview?.background || (publicTracker ? publicTracker.background_effect : background) || DEFAULT_BACKGROUND;
+    const level = effectPreview?.backgroundLevel || (publicTracker ? publicTracker.background_effect_level : backgroundLevel) || 'normal';
+    return { actual: resolveBackground(chosen, days, view.theme), level };
   })();
 
   const openHistory = () => {
@@ -274,7 +283,10 @@ function App() {
 
   return (
     <div className={`app ${backgroundPulseEnabled ? 'pulse-enabled' : ''}`}>
-      <MatrixRain color={view.theme?.primary_color} />
+      {bg.actual === 'matrix' && <MatrixRain color={view.theme?.primary_color} />}
+      {bg.actual !== 'matrix' && bg.actual !== 'none' && (
+        <div className="page-backdrop" aria-hidden="true"><HeaderEffect effect={bg.actual} level={bg.level} className="page-effect" /></div>
+      )}
 
       <div className={`top-bar ${sidebarDocked ? 'with-sidebar' : ''}`}>
         {fx.bolts && <span className="lightning-flash" aria-hidden="true" />}
@@ -360,6 +372,8 @@ function App() {
           onSettingsSave={loadSettings}
           headerEffect={headerEffect}
           headerLevel={headerLevel}
+          background={background}
+          backgroundLevel={backgroundLevel}
           onPreviewEffect={setEffectPreview}
           onOpenReset={() => { if (!isDesktop()) setPanelOpen(false); openForGlobal(setShowResetDialog); }}
           onOpenHistory={openHistory}

@@ -79,7 +79,42 @@ const THEMES = [
   ['Power-Up', 'Retro Gaming', '#FF3B30', '#049CD8', '#0A1A4A', '#FBD000', '#FFFFFF', '#FF7A00'],
   ['Hero of the Woods', 'Retro Gaming', '#3FAE49', '#1E5E2A', '#0B1A0E', '#E6C15A', '#F0F7E8', '#FF3B3B'],
   ['Pocket Monochrome', 'Retro Gaming', '#9BBC0F', '#306230', '#0F380F', '#8BAC0F', '#9BBC0F', '#FF5252'],
-  ['Purple Cube', 'Retro Gaming', '#8A7FD6', '#4F43AE', '#140E2E', '#C9C3FF', '#FFFFFF', '#FF3B3B']
+  ['Purple Cube', 'Retro Gaming', '#8A7FD6', '#4F43AE', '#140E2E', '#C9C3FF', '#FFFFFF', '#FF3B3B'],
+  ['Vaporwave', 'Cyberpunk', '#FF71CE', '#01CDFE', '#1B0B2E', '#B967FF', '#FFFB96', '#FF3864'],
+
+  ['Deep Forest', 'Nature', '#4CAF50', '#2E7D32', '#0B1A0F', '#A5D66F', '#E8F5E9', '#FF5252'],
+  ['Ocean Depths', 'Nature', '#29B6F6', '#01579B', '#021526', '#4DD0E1', '#E1F5FE', '#FF5252'],
+  ['Desert Sun', 'Nature', '#F4A261', '#E76F51', '#1F1209', '#FFD166', '#FFF3E0', '#E63946'],
+  ['Arctic', 'Nature', '#B3E5FC', '#4FC3F7', '#0A1A2A', '#FFFFFF', '#E3F2FD', '#FF6B6B'],
+  ['Volcanic', 'Nature', '#FF5722', '#BF360C', '#120604', '#FFB300', '#FFE0B2', '#FF1744'],
+  ['Aurora Borealis', 'Nature', '#64FFDA', '#7C4DFF', '#050B1A', '#B388FF', '#E0F7FA', '#FF4081'],
+  ['Storm Front', 'Nature', '#90A4AE', '#37474F', '#0A0F14', '#E1F5FE', '#ECEFF1', '#FFD54F'],
+  ['Deep Space', 'Nature', '#7986CB', '#283593', '#03040D', '#FFAB40', '#E8EAF6', '#FF5252'],
+  ['Fault Line', 'Nature', '#BCAAA4', '#5D4037', '#120D0A', '#FF8A65', '#EFEBE9', '#FF3D00'],
+  ['Twister', 'Nature', '#A5D6A7', '#546E7A', '#0D1210', '#DCE775', '#F1F8E9', '#FF5252'],
+
+  ['Gridiron', 'Sports', '#3FBF5F', '#1B5E20', '#08160B', '#FFFFFF', '#F1F8E9', '#FFD600'],
+  ['Hardwood', 'Sports', '#F28C28', '#8D5524', '#160C05', '#FFD08A', '#FFF8EE', '#FF3B3B'],
+  ['Ice Rink', 'Sports', '#8FD3FF', '#1E5AA8', '#06121F', '#FFFFFF', '#F0F8FF', '#E3263A'],
+  ['Ballpark', 'Sports', '#E63946', '#1D3557', '#0A1324', '#F1FAEE', '#F1FAEE', '#FFB703'],
+  ['Pitch', 'Sports', '#2ECC71', '#145A32', '#04140A', '#F4F6F7', '#F4F6F7', '#FF5252'],
+  ['Race Day', 'Sports', '#FFFFFF', '#E10600', '#0B0B0B', '#E10600', '#F5F5F5', '#FFD400'],
+  ['Golden Trophy', 'Sports', '#FFD54F', '#B8860B', '#141005', '#FFF3B0', '#FFFDE7', '#FF5252'],
+
+  ['Halloween', 'Spooky', '#FF7518', '#6A1B9A', '#0D0612', '#FFB347', '#FDE9D9', '#B5FF3A'],
+  ['Blood Moon', 'Spooky', '#C1121F', '#780000', '#0A0203', '#FF4D4D', '#F8D7D7', '#FFD000'],
+  ['Toxic Waste', 'Spooky', '#7CFC00', '#2E7D32', '#071006', '#CCFF00', '#E8FFD6', '#FF3B3B'],
+  ['Graveyard', 'Spooky', '#9E9E9E', '#455A64', '#0B0D0F', '#CFD8DC', '#ECEFF1', '#B71C1C'],
+
+  ['Amber Terminal', 'Terminal', '#FFB000', '#B37A00', '#100A00', '#FFCC4D', '#FFB000', '#FF4D4D'],
+  ['Mainframe', 'Terminal', '#33FF99', '#0F7A4A', '#000000', '#CCFFE6', '#33FF99', '#FF3366'],
+  ['Blueprint', 'Terminal', '#9AD0FF', '#2C6FBF', '#0A2A5C', '#FFFFFF', '#E6F2FF', '#FF6B6B'],
+  ['Home Computer', 'Terminal', '#A5A5FF', '#4040E0', '#1A1A6E', '#FFFFFF', '#D6D6FF', '#FF6B6B'],
+
+  ['Winter Holiday', 'Holiday', '#E53935', '#2E7D32', '#0A140C', '#FFD54F', '#FFFFFF', '#FF8A80'],
+  ['Independence', 'Holiday', '#E63946', '#1D4ED8', '#070B1F', '#FFFFFF', '#F8FAFC', '#FFD000'],
+  ['Valentine', 'Holiday', '#FF4D8D', '#B5179E', '#1A0611', '#FFC2D6', '#FFE6EF', '#FFD000'],
+  ['Lucky Clover', 'Holiday', '#2ECC71', '#1E8449', '#06140B', '#F1C40F', '#E8F8EF', '#FF5252']
 ];
 
 export const DEFAULT_FEEDS = [

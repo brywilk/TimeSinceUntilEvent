@@ -13,15 +13,23 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 - **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view and
   log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers.
 - **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one
-- **Header effects**: Lightning (default), Thunderstorm, Rain, Snow, Aurora, Blood Drip, Toxic Slime,
-  Haunted Night, 8-Bit Loot, Synthwave Grid, Warp Speed, Glitch, Binary Rain, Radar Sweep, Packet Storm,
-  Firewall, Fireflies, Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks, and **Streak Mood**, which
-  changes with the count (on fire at 0 days, fireworks after a month). Three strengths; previews live.
+- **Header effects** (40): Lightning (default), Thunderstorm, Rain, Snow, Aurora; natural disasters
+  (Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard); Blood Drip, Toxic
+  Slime, Haunted Night; 8-Bit Loot, Synthwave Grid, Warp Speed; sports (Football, Basketball, Soccer,
+  Baseball, Hockey, Stadium, Race Day); Glitch, Binary Rain, Radar Sweep, Packet Storm, Firewall; Fireflies,
+  Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks. Plus **Match Theme** (each theme has an
+  effect that suits it) and **Streak Mood** (on fire at 0 days, fireworks after a month). Three strengths,
+  live preview, and colors that follow the theme.
+- **Background effects**: the Matrix code rain (default) or any of 27 full-page effects, Match Theme,
+  Streak Mood or none; set separately from the header
+- **Start date**: set when the current streak began and the count is worked out from it, using the same
+  6:00 AM rule; the record updates when that streak ends
 - **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
 - **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command** (`/incident`) and an **MCP server** for AI
   assistants, each with its own list of who may reset
 - **SANS ISC threat level** (Infocon) shown on the counter
-- **Themes**: Classic, Cyberpunk, Retro Gaming and Big Ten school colors, with optional **random
+- **Themes** (59): Big Ten school colors, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming,
+  Terminal and Classic, with optional **random
   rotation** on a timer
 - **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
 - **Gear menu** for everyone: history and links for visitors; trackers, settings and admin tools by permission
@@ -39,8 +47,8 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 | View counter, history, links, share pages | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Own trackers (create up to the limit, edit, reset, delete, people, API keys) | | ✅ | ✅ | ✅ | ✅ |
 | Change own password | | ✅ | ✅ | ✅ | ✅ |
-| Log an incident / undo the latest reset on the main tracker | | | ✅ | | ✅ |
-| Main tracker title, theme, header effect, rotation, ticker, feeds | | | | ✅ | ✅ |
+| Log an incident / undo the latest reset / set the start date on the main tracker | | | ✅ | | ✅ |
+| Main tracker title, theme, header and background effects, rotation, ticker, feeds | | | | ✅ | ✅ |
 | Main tracker links, users, API keys, endpoints, database and backups, action log, clear record | | | | | ✅ |
 | All Trackers: turn trackers off, delete any tracker, set the trackers-per-person limit | | | | | ✅ |
 | See the footer text and source-code link | | | | | ✅ |
@@ -50,7 +58,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 | Can do on that tracker | Member | Manager | Owner | Admin |
 |---|:-:|:-:|:-:|:-:|
 | View it, even if private; log an incident; undo the latest reset | ✅ | ✅ | ✅ | ✅ |
-| Edit name, theme, header effect, links; API keys; add people and change their role | | ✅ | ✅ | ✅ |
+| Edit name, theme, effects, links, start date; API keys; add people and change their role | | ✅ | ✅ | ✅ |
 | Delete the tracker | | | ✅ | ✅ |
 
 Accounts made for one tracker can't create trackers, can't get site-wide rights and are deleted with the
@@ -286,11 +294,12 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 |---|---|---|---|
 | `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
 | `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
-| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level` | Owner, manager or admin |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level` | Owner, manager or admin |
 | `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
 | `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
 | `POST` | `/api/counter/:id/streak/clear` | | Main tracker: admin. Others: owner or admin |
+| `POST` | `/api/counter/:id/start-date` | `{date: "YYYY-MM-DD", time?: "HH:MM", preview?: true}`; time defaults to 06:00 in the tracker time zone. Sets the count to the 6:00 AM rollovers since then; can't be in the future or before the last logged incident. `preview` only returns `{days, record, new_record}`. Use `global` as the id for the main tracker | Main tracker: reset permission. Others: owner, manager or admin |
 | `POST` | `/api/counter/:id/increment` | | Admin; adds one day |
 
 ### People on a tracker
@@ -317,7 +326,7 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
-| `PUT` | `/api/header-effect` | `{effect, level}`: `effect` is one of `lightning, storm, rain, snow, aurora, blood, slime, haunted, arcade, synthwave, warp, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, mood, none`; `level` is `low`, `normal` or `high` | Settings permission |
+| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, theme, mood, none`. `background`: `matrix`, `theme`, `mood`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks`). Levels are `low`, `normal` or `high` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)

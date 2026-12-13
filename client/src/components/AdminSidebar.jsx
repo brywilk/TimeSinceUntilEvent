@@ -12,6 +12,8 @@ import EndpointsPanel from './EndpointsPanel';
 import DatabasePanel from './DatabasePanel';
 import AllTrackersPanel from './AllTrackersPanel';
 import EffectPicker from './EffectPicker';
+import StartDatePanel from './StartDatePanel';
+import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { DEFAULT_TICKER_TITLE, MAX_TICKER_TITLE } from './SecurityTicker';
 
 const TIMEZONES = [
@@ -32,7 +34,7 @@ export default function AdminSidebar({
   trackerName, trackerSubtitle, incidentType, incidentFontSize, timezone,
   backgroundPulseEnabled, links, onSettingsSave, onOpenReset, onLogout,
   onOpenHistory, onLogin, publicTracker, open, onClose,
-  headerEffect, headerLevel, onPreviewEffect
+  headerEffect, headerLevel, background, backgroundLevel, onPreviewEffect
 }) {
   // On a shared tracker page the main tracker's settings don't apply
   const onMain = !publicTracker;
@@ -178,14 +180,22 @@ export default function AdminSidebar({
     }, 'Failed to clear');
   };
 
-  const [fxPick, setFxPick] = useState(null); // unsaved choice, previewed live in the header
-  const pickEffect = (effect, level) => { setFxPick({ effect, level }); onPreviewEffect?.({ effect, level }); };
+  const [fxPick, setFxPick] = useState(null); // unsaved choices, previewed live on the page
+  const fxNow = {
+    effect: headerEffect, level: headerLevel,
+    background: background || DEFAULT_BACKGROUND, backgroundLevel: backgroundLevel || 'normal',
+    ...fxPick
+  };
+  const pickFx = (changes) => { const next = { ...fxNow, ...changes }; setFxPick(next); onPreviewEffect?.(next); };
   const saveEffect = () => run(async () => {
-    await axios.put('/api/header-effect', { effect: fxPick.effect, level: fxPick.level });
+    await axios.put('/api/header-effect', {
+      effect: fxNow.effect, level: fxNow.level,
+      background: fxNow.background, background_level: fxNow.backgroundLevel
+    });
     setFxPick(null);
     await onSettingsSave();
-    flash('Header effect saved');
-  }, 'Failed to save header effect');
+    flash('Effects saved');
+  }, 'Failed to save effects');
   const cancelEffect = () => { setFxPick(null); onPreviewEffect?.(null); };
 
   const saveButton = (
@@ -209,11 +219,14 @@ export default function AdminSidebar({
       )
     },
     {
-      key: 'effects', label: '✨ Header Effect', show: canEdit,
+      key: 'effects', label: '✨ Effects', show: canEdit,
       render: () => (
         <>
-          <p className="api-hint">Animation behind the main tracker's title. Click one to preview it, then save. Shared trackers pick their own under My Trackers.</p>
-          <EffectPicker effect={fxPick?.effect || headerEffect} level={fxPick?.level || headerLevel} onPick={pickEffect} disabled={loading} />
+          <p className="api-hint">Animations for the main tracker. Click to preview, then save. Colors follow the theme. Shared trackers pick their own under My Trackers.</p>
+          <label className="tracker-sub-label">Header</label>
+          <EffectPicker effect={fxNow.effect} level={fxNow.level} onPick={(effect, level) => pickFx({ effect, level })} disabled={loading} />
+          <label className="tracker-sub-label">Background</label>
+          <EffectPicker options={BACKGROUND_EFFECTS} defaultId={DEFAULT_BACKGROUND} effect={fxNow.background} level={fxNow.backgroundLevel} onPick={(b, l) => pickFx({ background: b, backgroundLevel: l })} disabled={loading} />
           {fxPick && (
             <div className="pw-row">
               <button type="button" onClick={cancelEffect} disabled={loading}>✕ Cancel</button>
@@ -335,6 +348,7 @@ export default function AdminSidebar({
       render: () => (
         <>
           <button className="reset-btn danger" onClick={onOpenReset} disabled={loading}>🚨 LOG INCIDENT (RESET TO 0)</button>
+          <StartDatePanel counterId="global" name="the main tracker" flash={flash} fail={fail} />
           {isAdmin && (
             <>
               <button className="reset-btn" onClick={handleResetToMidnight} disabled={loading}>🕛 RESET TO MIDNIGHT</button>

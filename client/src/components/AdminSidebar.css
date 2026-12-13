@@ -1567,3 +1567,21 @@ a.nav-btn { text-decoration: none; }
 .effect-chip.active { background: var(--accent-color); color: var(--background-color); border-color: var(--accent-color); }
 .effect-chip:disabled { opacity: 0.4; cursor: default; }
 .effect-hint { min-height: 2.6em; }
+
+/* Start date */
+.start-date-panel { margin-top: 6px; }
+.start-date-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.start-date-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  font: inherit;
+  font-size: 0.75em;
+  color: var(--text-color);
+  background: color-mix(in srgb, var(--background-color) 85%, transparent);
+  border: 1px solid var(--primary-color);
+  color-scheme: dark;
+}
+.start-date-row input[type="time"] { flex: 0 0 104px; }
+.start-date-preview { font-size: 0.8em; margin: 4px 0 8px; color: var(--accent-color); }
+.start-date-problem { color: var(--danger-color); }

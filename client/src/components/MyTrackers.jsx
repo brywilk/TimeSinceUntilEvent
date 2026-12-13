@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import ApiTokens from './ApiTokens';
 import PeoplePanel from './PeoplePanel';
+import StartDatePanel from './StartDatePanel';
 import EffectPicker from './EffectPicker';
+import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { getDefaultTheme } from '../siteConfig';
 
 const MAX_LINKS = 3;
-const CATEGORY_ORDER = ['Big Ten', 'Cyberpunk', 'Retro Gaming', 'Classic'];
+const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 
 const toForm = (t) => ({
   name: t.name,
@@ -17,6 +19,8 @@ const toForm = (t) => ({
   is_public: !!t.is_public,
   header_effect: t.header_effect || 'lightning',
   header_effect_level: t.header_effect_level || 'normal',
+  background_effect: t.background_effect || DEFAULT_BACKGROUND,
+  background_effect_level: t.background_effect_level || 'normal',
   links: [...(t.links || []), { label: '', url: '' }, { label: '', url: '' }, { label: '', url: '' }].slice(0, MAX_LINKS)
 });
 
@@ -146,6 +150,15 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
         onPick={(effect, level) => setForm(f => ({ ...f, header_effect: effect, header_effect_level: level }))}
         disabled={busy}
       />
+      <label className="tracker-sub-label">Background:</label>
+      <EffectPicker
+        options={BACKGROUND_EFFECTS}
+        defaultId={DEFAULT_BACKGROUND}
+        effect={form.background_effect}
+        level={form.background_effect_level}
+        onPick={(effect, level) => setForm(f => ({ ...f, background_effect: effect, background_effect_level: level }))}
+        disabled={busy}
+      />
 
       <label className="tracker-sub-label">Links:</label>
       {form.links.map((l, i) => (
@@ -158,10 +171,12 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
       <button className="save-btn" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'SAVING...' : '✓ SAVE'}</button>
       <div className="tracker-actions">
         {!off && <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>}
+        <button className="reset-btn" onClick={() => toggle('start')}>📅 START {extra === 'start' ? '▾' : '▸'}</button>
         <button className="reset-btn" onClick={() => toggle('people')}>👥 PEOPLE {extra === 'people' ? '▾' : '▸'}</button>
         <button className="reset-btn" onClick={() => toggle('keys')}>🔑 API {extra === 'keys' ? '▾' : '▸'}</button>
         {tracker.can_delete && <button className="reset-btn" onClick={remove}>🗑 DELETE</button>}
       </div>
+      {extra === 'start' && <StartDatePanel counterId={tracker.id} name={`"${tracker.name}"`} onDone={onSaved} flash={flash} fail={fail} />}
       {extra === 'people' && <PeoplePanel tracker={tracker} flash={flash} fail={fail} />}
       {extra === 'keys' && <ApiTokens counterId={tracker.id} />}
     </div>

@@ -65,6 +65,10 @@ async function initDb(path = dbLocation().path) {
     { table: 'global_settings', column: 'header_effect_level', definition: "TEXT DEFAULT 'normal'" },
     { table: 'counters', column: 'header_effect', definition: "TEXT DEFAULT 'lightning'" },
     { table: 'counters', column: 'header_effect_level', definition: "TEXT DEFAULT 'normal'" },
+    { table: 'global_settings', column: 'background_effect', definition: "TEXT DEFAULT 'matrix'" },
+    { table: 'global_settings', column: 'background_effect_level', definition: "TEXT DEFAULT 'normal'" },
+    { table: 'counters', column: 'background_effect', definition: "TEXT DEFAULT 'matrix'" },
+    { table: 'counters', column: 'background_effect_level', definition: "TEXT DEFAULT 'normal'" },
     { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
     { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
     { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
@@ -625,15 +629,18 @@ app.post('/api/global-settings', async (req, res) => {
   }
 });
 
-// Main tracker's title-bar effect: same permission as the rest of its settings
+// Main tracker's header and background effects: same permission as the rest of its settings
 app.put('/api/header-effect', async (req, res) => {
   if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
-  const { effect, level = 'normal' } = req.body || {};
-  const problem = effect === undefined ? 'Pick an effect' : effectProblem(effect, level);
+  const { effect, level, background, background_level } = req.body || {};
+  if ([effect, background].every(v => v === undefined)) return res.status(400).json({ error: 'Pick an effect' });
+  const problem = effectProblem(effect, level, background, background_level);
   if (problem) return res.status(400).json({ error: problem });
-  await db.run('UPDATE global_settings SET header_effect = ?, header_effect_level = ? WHERE id = 1', [effect, level]);
-  await logAction(req.user.id, 'HEADER_EFFECT_CHANGED', `${effect} (${level})`, getClientIp(req));
-  res.json({ success: true, effect, level });
+  const cols = Object.entries({ header_effect: effect, header_effect_level: level, background_effect: background, background_effect_level: background_level })
+    .filter(([, v]) => v !== undefined);
+  await db.run(`UPDATE global_settings SET ${cols.map(([k]) => `${k} = ?`).join(', ')} WHERE id = 1`, cols.map(([, v]) => v));
+  await logAction(req.user.id, 'EFFECTS_CHANGED', cols.map(([k, v]) => `${k}=${v}`).join(', '), getClientIp(req));
+  res.json({ success: true });
 });
 
 // Counter endpoints
@@ -666,13 +673,20 @@ const parseLinks = (raw) => {
 };
 
 // Title-bar animations (drawn in the browser; see client/src/components/HeaderEffects.jsx)
-const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora', 'blood', 'slime', 'haunted', 'arcade',
-  'synthwave', 'warp', 'glitch', 'binary', 'radar', 'network', 'firewall', 'fireflies', 'bubbles', 'sakura',
-  'leaves', 'confetti', 'fireworks', 'mood', 'none'];
+const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
+  'earthquake', 'tornado', 'volcano', 'meteors', 'tsunami', 'sandstorm', 'hail', 'blizzard',
+  'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp',
+  'football', 'basketball', 'soccer', 'baseball', 'hockey', 'stadium', 'racing',
+  'glitch', 'binary', 'radar', 'network', 'firewall', 'fireflies', 'bubbles', 'sakura',
+  'leaves', 'confetti', 'fireworks', 'theme', 'mood', 'none'];
+const BACKGROUND_EFFECTS = ['matrix', 'rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami',
+  'tornado', 'volcano', 'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary',
+  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'theme', 'mood', 'none'];
 const EFFECT_LEVELS = ['low', 'normal', 'high'];
-const effectProblem = (effect, level) =>
+const effectProblem = (effect, level, background, backgroundLevel) =>
   (effect !== undefined && !HEADER_EFFECTS.includes(effect)) ? 'Unknown header effect'
-  : (level !== undefined && !EFFECT_LEVELS.includes(level)) ? 'Strength must be low, normal or high' : null;
+  : (background !== undefined && !BACKGROUND_EFFECTS.includes(background)) ? 'Unknown background'
+  : [level, backgroundLevel].some(l => l !== undefined && !EFFECT_LEVELS.includes(l)) ? 'Strength must be low, normal or high' : null;
 
 // Public-facing shape of a tracker; owner-only fields added when `full`
 async function trackerView(counter, full = false) {
@@ -692,6 +706,8 @@ async function trackerView(counter, full = false) {
     links: parseLinks(counter.links),
     header_effect: counter.header_effect || 'lightning',
     header_effect_level: counter.header_effect_level || 'normal',
+    background_effect: counter.background_effect || 'matrix',
+    background_effect_level: counter.background_effect_level || 'normal',
     theme
   };
   const off = await trackerOff(counter);
@@ -808,11 +824,13 @@ app.put('/api/counter/:id', async (req, res) => {
     if (await offForChanges(req.user, counter, res)) return;
 
     const updates = {};
-    const { name, subtitle, incident_type, theme_name, links, is_public, slug, header_effect, header_effect_level } = req.body;
-    const fxProblem = effectProblem(header_effect, header_effect_level);
+    const { name, subtitle, incident_type, theme_name, links, is_public, slug,
+      header_effect, header_effect_level, background_effect, background_effect_level } = req.body;
+    const fxProblem = effectProblem(header_effect, header_effect_level, background_effect, background_effect_level);
     if (fxProblem) return res.status(400).json({ error: fxProblem });
-    if (header_effect !== undefined) updates.header_effect = header_effect;
-    if (header_effect_level !== undefined) updates.header_effect_level = header_effect_level;
+    for (const [col, val] of Object.entries({ header_effect, header_effect_level, background_effect, background_effect_level })) {
+      if (val !== undefined) updates[col] = val;
+    }
     if (name !== undefined) {
       if (!String(name).trim()) return res.status(400).json({ error: 'Tracker name required' });
       updates.name = String(name).trim().slice(0, 80);
@@ -978,6 +996,42 @@ app.delete('/api/counter/:id', async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Set when the current streak started. The count becomes the number of 6:00 AM rollovers since then,
+// exactly as if the tracker had been counting all along; the record updates when this streak ends.
+// Body: {date: 'YYYY-MM-DD', time?: 'HH:MM' (default 06:00, tracker time zone), preview?: true}
+app.post('/api/counter/:id/start-date', async (req, res) => {
+  try {
+    const counter = await resolveCounter(req.params.id);
+    if (!counter) return res.status(404).json({ error: 'Tracker not found' });
+    const allowed = counter.is_global ? !!req.user?.canReset : canEditTracker(req.user, counter);
+    if (!allowed) return res.status(403).json({ error: counter.is_global ? 'Reset permission required' : 'Only the owner, a manager or an admin can set the start date' });
+    if (await offForChanges(req.user, counter, res)) return;
+
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.body?.date || ''));
+    const tm = /^(\d{2}):(\d{2})$/.exec(String(req.body?.time || '06:00'));
+    if (!dm || !tm) return res.status(400).json({ error: 'Date must be YYYY-MM-DD and time HH:MM' });
+    const start = new Date(+dm[1], +dm[2] - 1, +dm[3], +tm[1], +tm[2]); // server runs in the tracker time zone
+    if (isNaN(start) || start.getMonth() !== +dm[2] - 1 || +tm[1] > 23 || +tm[2] > 59) return res.status(400).json({ error: 'That date or time does not exist' });
+    const now = new Date();
+    if (start > now) return res.status(400).json({ error: "The start can't be in the future" });
+    const last = await db.get('SELECT reset_at FROM reset_history WHERE counter_id = ? ORDER BY reset_at DESC LIMIT 1', [counter.id]);
+    if (last && start < fromSqliteUtc(last.reset_at)) {
+      return res.status(400).json({ error: `The start can't be before the last logged incident (${easternTime(fromSqliteUtc(last.reset_at).toISOString())})` });
+    }
+    const days = sixAmBoundariesBetween(start, now);
+    if (days >= 10000) return res.status(400).json({ error: 'That is too far back' });
+    const record = Math.max(counter.longest_streak || 0, days);
+    if (req.body?.preview) return res.json({ days, start: start.toISOString(), record, new_record: days > (counter.longest_streak || 0) });
+
+    await db.run('UPDATE counters SET days_since = ?, last_reset_time = ?, last_auto_increment = ? WHERE id = ?',
+      [days, toSqliteUtc(start), toSqliteUtc(now), counter.id]);
+    await logAction(req.user.id, 'START_DATE_SET', `${counter.is_global ? 'Main tracker' : counter.name}: since ${easternTime(start.toISOString())} = ${plural(days, 'day')}`, getClientIp(req));
+    res.json({ success: true, days_since: days, start: start.toISOString() });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to set the start date' });
   }
 });
 

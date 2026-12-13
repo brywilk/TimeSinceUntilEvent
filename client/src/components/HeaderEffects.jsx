@@ -14,12 +14,27 @@ export const HEADER_EFFECTS = [
   { id: 'rain', label: 'Rain', group: 'Weather', hint: 'Steady rain with splashes' },
   { id: 'snow', label: 'Snow', group: 'Weather', hint: 'Soft snow drifting in the wind' },
   { id: 'aurora', label: 'Aurora', group: 'Weather', hint: 'Northern lights rippling behind the title' },
+  { id: 'earthquake', label: 'Earthquake', group: 'Disaster', hint: 'The bar shakes, the ground cracks and rocks fall' },
+  { id: 'tornado', label: 'Tornado', group: 'Disaster', hint: 'A twister wanders across, flinging debris' },
+  { id: 'volcano', label: 'Volcano', group: 'Disaster', hint: 'An eruption: lava, glowing bombs and ash' },
+  { id: 'meteors', label: 'Meteor Shower', group: 'Disaster', hint: 'Fireballs streak in and hit the ground' },
+  { id: 'tsunami', label: 'Tsunami', group: 'Disaster', hint: 'Waves rise, then a big one rolls through' },
+  { id: 'sandstorm', label: 'Sandstorm', group: 'Disaster', hint: 'Blowing sand and dust clouds' },
+  { id: 'hail', label: 'Hailstorm', group: 'Disaster', hint: 'Hailstones bounce and shatter' },
+  { id: 'blizzard', label: 'Blizzard', group: 'Disaster', hint: 'Sideways snow in a whiteout' },
   { id: 'blood', label: 'Blood Drip', group: 'Spooky', hint: 'Blood oozes down from the top and drips' },
   { id: 'slime', label: 'Toxic Slime', group: 'Spooky', hint: 'Glowing green ooze' },
   { id: 'haunted', label: 'Haunted Night', group: 'Spooky', hint: 'A full moon, fog and bats' },
   { id: 'arcade', label: '8-Bit Loot', group: 'Gaming', hint: 'Pixel coins, hearts and gems rain down while a little critter hops along' },
   { id: 'synthwave', label: 'Synthwave Grid', group: 'Gaming', hint: 'Retro sunset over a scrolling neon grid' },
   { id: 'warp', label: 'Warp Speed', group: 'Gaming', hint: 'Stars streak past at light speed' },
+  { id: 'football', label: 'Football', group: 'Sports', hint: 'Passes spiral over the field; touchdown!' },
+  { id: 'basketball', label: 'Basketball', group: 'Sports', hint: 'Shots at the hoop: swish for +2 or +3' },
+  { id: 'soccer', label: 'Soccer', group: 'Sports', hint: 'Balls bounce down the pitch into the net' },
+  { id: 'baseball', label: 'Baseball', group: 'Sports', hint: 'Fly balls and the odd home run' },
+  { id: 'hockey', label: 'Hockey', group: 'Sports', hint: 'Pucks rip across the ice' },
+  { id: 'stadium', label: 'Stadium', group: 'Sports', hint: 'Sweeping lights, camera flashes and a crowd doing the wave' },
+  { id: 'racing', label: 'Race Day', group: 'Sports', hint: 'Cars zoom past over a checkered strip' },
   { id: 'glitch', label: 'Glitch', group: 'Cyber', hint: 'The signal tears and the title splits into RGB' },
   { id: 'binary', label: 'Binary Rain', group: 'Cyber', hint: 'Columns of ones and zeros' },
   { id: 'radar', label: 'Radar Sweep', group: 'Cyber', hint: 'Radar scopes pick up blips' },
@@ -31,10 +46,36 @@ export const HEADER_EFFECTS = [
   { id: 'leaves', label: 'Autumn Leaves', group: 'Calm', hint: 'Falling leaves in fall colors' },
   { id: 'confetti', label: 'Confetti', group: 'Party', hint: 'Celebrate a clean streak' },
   { id: 'fireworks', label: 'Fireworks', group: 'Party', hint: 'Rockets burst over the title' },
+  { id: 'theme', label: 'Match Theme', group: 'Smart', hint: "Follows the theme: Arctic gets a blizzard, Gridiron gets football, Halloween gets a haunted night, and so on (changes with theme rotation too)" },
   { id: 'mood', label: 'Streak Mood', group: 'Smart', hint: 'Changes with the count: on fire at 0 days, stormy for the first few, calm after two weeks, fireworks after a month' },
   { id: 'none', label: 'None', group: 'Off', hint: 'Just the title' }
 ];
 export const DEFAULT_HEADER_EFFECT = 'lightning';
+
+// Page backgrounds: the Matrix code rain (default) plus the effects that work full-screen
+export const DEFAULT_BACKGROUND = 'matrix';
+const BG_IDS = ['rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami', 'tornado', 'volcano',
+  'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary', 'network', 'firewall',
+  'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks'];
+const BG_LABELS = { firewall: 'Embers', binary: 'Binary Columns', stadium: 'Spotlights' };
+export const BACKGROUND_EFFECTS = [
+  { id: 'matrix', label: 'Matrix Code', group: 'Classic', hint: 'Falling code in the theme color' },
+  ...BG_IDS.map(id => {
+    const e = HEADER_EFFECTS.find(x => x.id === id);
+    return { ...e, label: BG_LABELS[id] || e.label };
+  }),
+  { id: 'theme', label: 'Match Theme', group: 'Smart', hint: 'Follows the theme, like the header option' },
+  { id: 'mood', label: 'Streak Mood', group: 'Smart', hint: 'Changes with the count, like the header option' },
+  { id: 'none', label: 'None', group: 'Off', hint: 'A plain background' }
+];
+// What Match Theme / Streak Mood give for the background, where the header pick doesn't suit a full page
+const BG_FALLBACK = { earthquake: 'meteors', football: 'stadium', basketball: 'stadium', soccer: 'stadium', baseball: 'stadium', hockey: 'blizzard', racing: 'warp', radar: 'network', lightning: 'matrix', storm: 'rain' };
+export function resolveBackground(choice, days, theme) {
+  const id = BACKGROUND_EFFECTS.some(e => e.id === choice) ? choice : DEFAULT_BACKGROUND;
+  let actual = id === 'mood' ? moodEffect(days) : id === 'theme' ? themeEffect(theme) : id;
+  actual = BG_FALLBACK[actual] || actual;
+  return actual;
+}
 export const EFFECT_LEVELS = [
   { id: 'low', label: 'Subtle', mult: 0.5 },
   { id: 'normal', label: 'Normal', mult: 1 },
@@ -52,14 +93,41 @@ export function moodEffect(days) {
   return 'fireworks';
 }
 
+// Match Theme: the effect that suits each theme, then each category
+const THEME_EFFECTS = {
+  'Matrix': 'binary', 'Dark Mode': 'lightning',
+  'Cyberpunk': 'glitch', 'Synthwave': 'synthwave', 'Neon Tokyo': 'rain', 'Netrunner': 'network', 'Vaporwave': 'synthwave',
+  '8-Bit Classic': 'arcade', 'Power-Up': 'arcade', 'Hero of the Woods': 'fireflies', 'Pocket Monochrome': 'arcade', 'Purple Cube': 'warp',
+  'Deep Forest': 'leaves', 'Ocean Depths': 'bubbles', 'Desert Sun': 'sandstorm', 'Arctic': 'blizzard', 'Volcanic': 'volcano', 'Aurora Borealis': 'aurora', 'Storm Front': 'storm',
+  'Gridiron': 'football', 'Hardwood': 'basketball', 'Ice Rink': 'hockey', 'Ballpark': 'baseball', 'Pitch': 'soccer', 'Race Day': 'racing', 'Golden Trophy': 'confetti',
+  'Halloween': 'haunted', 'Blood Moon': 'blood', 'Toxic Waste': 'slime', 'Graveyard': 'haunted',
+  'Amber Terminal': 'binary', 'Blueprint': 'network', 'Mainframe': 'radar', 'Home Computer': 'arcade',
+  'Winter Holiday': 'snow', 'Independence': 'fireworks', 'Valentine': 'sakura', 'Lucky Clover': 'confetti',
+  'Deep Space': 'meteors', 'Fault Line': 'earthquake', 'Twister': 'tornado'
+};
+const CATEGORY_EFFECTS = { 'Big Ten': 'stadium', 'Sports': 'stadium', 'Cyberpunk': 'glitch', 'Retro Gaming': 'arcade', 'Nature': 'fireflies', 'Spooky': 'haunted', 'Terminal': 'binary', 'Holiday': 'snow' };
+export const themeEffect = (theme) => THEME_EFFECTS[theme?.name] || CATEGORY_EFFECTS[theme?.category] || DEFAULT_HEADER_EFFECT;
+
 // Which drawn effect a setting resolves to, and whether the lightning bolts show with it
-export function resolveEffect(effect, days) {
+export function resolveEffect(effect, days, theme) {
   const id = HEADER_EFFECTS.some(e => e.id === effect) ? effect : DEFAULT_HEADER_EFFECT;
-  const actual = id === 'mood' ? moodEffect(days) : id;
+  const actual = id === 'mood' ? moodEffect(days) : id === 'theme' ? themeEffect(theme) : id;
   return { actual, bolts: actual === 'lightning' || actual === 'storm' };
 }
 
 const rand = (a, b) => a + Math.random() * (b - a);
+// A theme color ('#rrggbb', '#rgb', 'rgb(r, g, b)' or 'rgba(...)') at the given alpha
+function hexA(color, a) {
+  const str = String(color).trim();
+  const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(str);
+  if (rgb) return `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${a})`;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(str);
+  if (!m) return `rgba(255,255,255,${a})`;
+  const h = m[1].length === 3 ? m[1].replace(/./g, ch => ch + ch) : m[1];
+  return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
+}
+// The theme's colors (state.c is kept current by the engine), for effects that should match it
+const themePalette = (s) => (s?.c ? [s.c.primary, s.c.accent, s.c.secondary, s.c.danger, '#ffffff'] : ['#ffffff']);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const TAU = Math.PI * 2;
 
@@ -77,6 +145,7 @@ const CRITTER = [
 ];
 const LOOT_TEXT = { coin: '+100', heart: '1UP', gem: '+500', star: 'BONUS' };
 function drawSprite(ctx, rows, x, y, px, squashX = 1) {
+  if (!rows) return;
   const w = rows[0].length;
   for (let r = 0; r < rows.length; r++) {
     for (let col = 0; col < w; col++) {
@@ -203,9 +272,9 @@ const ENGINE = {
     }
   },
   aurora: {
-    before: (ctx, w, h, t) => {
+    before: (ctx, w, h, t, c) => {
       ctx.globalCompositeOperation = 'lighter';
-      const bands = [['#35ffb0', 0], ['#3aa8ff', 2.1], ['#c04dff', 4.2]];
+      const bands = [[c.primary, 0], [c.accent, 2.1], [c.secondary, 4.2]];
       for (const [color, k] of bands) {
         const top = (x) => h * 0.32 + Math.sin(x * 0.0045 + t * 0.35 + k) * h * 0.16 + Math.sin(x * 0.012 - t * 0.55 + k) * h * 0.07;
         const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -301,7 +370,7 @@ const ENGINE = {
         pp.life -= dt * 0.9; pp.y -= 30 * dt;
         ctx.globalAlpha = Math.max(0, pp.life);
         ctx.fillStyle = '#000'; ctx.fillText(pp.text, pp.x + 1, pp.y + 1);
-        ctx.fillStyle = '#ffe95c'; ctx.fillText(pp.text, pp.x, pp.y);
+        ctx.fillStyle = c.accent; ctx.fillText(pp.text, pp.x, pp.y);
         return pp.life > 0;
       });
       ctx.globalAlpha = 1;
@@ -312,7 +381,7 @@ const ENGINE = {
       const horizon = h * 0.62, cx = w / 2, sr = Math.min(h * 0.42, w * 0.2);
       // Striped sunset
       const sun = ctx.createLinearGradient(0, horizon - sr, 0, horizon);
-      sun.addColorStop(0, '#ffd319'); sun.addColorStop(0.5, '#ff2975'); sun.addColorStop(1, '#8c1eff');
+      sun.addColorStop(0, c.accent); sun.addColorStop(0.5, c.primary); sun.addColorStop(1, c.secondary);
       ctx.save();
       ctx.beginPath(); ctx.arc(cx, horizon, sr, Math.PI, TAU); ctx.closePath(); ctx.clip();
       ctx.globalAlpha = 0.8; ctx.fillStyle = sun; ctx.fillRect(cx - sr, horizon - sr, sr * 2, sr);
@@ -342,12 +411,12 @@ const ENGINE = {
     count: (w) => w / 6,
     make: (w, h, first) => {
       const a = rand(0, TAU), d = first ? rand(0, w * 0.5) : rand(0, 20);
-      return { a, d, v: rand(0.6, 1.4), prev: d };
+      return { a, d, v: rand(0.6, 1.4), prev: d, tint: Math.random() < 0.35 };
     },
     step: (p, dt, w) => { p.prev = p.d; p.v *= 1 + dt * 1.6; p.d += p.v * 220 * dt * (0.2 + p.d / (w * 0.25)); return p.d < w * 0.75; },
     draw: (ctx, p, c, s, t, w, h) => {
       const cx = w / 2, cy = h / 2;
-      ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.min(1, p.d / (w * 0.2));
+      ctx.strokeStyle = p.tint ? c.accent : '#ffffff'; ctx.globalAlpha = Math.min(1, p.d / (w * 0.2));
       ctx.lineWidth = Math.min(2.2, 0.4 + p.d / (w * 0.25));
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(p.a) * p.prev, cy + Math.sin(p.a) * p.prev * 0.5);
@@ -360,7 +429,7 @@ const ENGINE = {
     tick: (s, dt, w, h, t, bar) => {
       if (t > s.next) {
         s.until = t + rand(0.12, 0.42); s.next = s.until + rand(1.2, 3.8);
-        s.slices = Array.from({ length: Math.floor(rand(3, 9)) }, () => ({ y: rand(0, h), hh: rand(2, h * 0.18), dx: rand(-40, 40), color: pick(['#ff00e6', '#00f0ff', '#ffffff', '#f5ff00']) }));
+        s.slices = Array.from({ length: Math.floor(rand(3, 9)) }, () => ({ y: rand(0, h), hh: rand(2, h * 0.18), dx: rand(-40, 40), color: pick(['#ff00e6', '#00f0ff', '#ffffff', s.c?.accent || '#f5ff00']) }));
       }
       bar?.classList.toggle('fx-glitching', t < s.until);
     },
@@ -518,7 +587,7 @@ const ENGINE = {
     draw: (ctx, p, c, s, t) => {
       const glow = Math.max(0, Math.sin(t * p.rate + p.phase));
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 9);
-      g.addColorStop(0, `rgba(230,255,120,${0.9 * glow})`); g.addColorStop(1, 'transparent');
+      g.addColorStop(0, hexA(c.accent, 0.9 * glow)); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.fillRect(p.x - 9, p.y - 9, 18, 18);
     }
   },
@@ -580,7 +649,7 @@ const ENGINE = {
   },
   confetti: {
     count: (w) => w / 10,
-    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(-h, h) : rand(-30, -5), vy: rand(40, 90), rot: rand(0, TAU), vr: rand(-8, 8), w: rand(3, 7), h: rand(2, 4), color: pick(CONFETTI_COLORS), phase: rand(0, TAU) }),
+    make: (w, h, first, s) => ({ x: rand(0, w), y: first ? rand(-h, h) : rand(-30, -5), vy: rand(40, 90), rot: rand(0, TAU), vr: rand(-8, 8), w: rand(3, 7), h: rand(2, 4), color: Math.random() < 0.75 ? pick(themePalette(s)) : pick(CONFETTI_COLORS), phase: rand(0, TAU) }),
     step: (p, dt, w, h, s, t) => { p.y += p.vy * dt; p.x += Math.sin(t * 3 + p.phase) * 30 * dt; p.rot += p.vr * dt; return p.y < h + 10; },
     draw: (ctx, p) => {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.rot * 1.3));
@@ -592,7 +661,7 @@ const ENGINE = {
     tick: (s, dt, w, h, t, bar, mult) => {
       if (t > s.next) {
         s.next = t + rand(0.5, 1.6) / mult;
-        s.rockets.push({ x: rand(w * 0.08, w * 0.92), y: h, vy: -rand(h * 1.6, h * 2.4), top: rand(h * 0.12, h * 0.5), color: pick(['#ff4d6d', '#ffd60a', '#4cc9f0', '#80ffdb', '#f72585', '#ffffff']) });
+        s.rockets.push({ x: rand(w * 0.08, w * 0.92), y: h, vy: -rand(h * 1.6, h * 2.4), top: rand(h * 0.12, h * 0.5), color: pick(themePalette(s)) });
       }
     },
     after: (ctx, w, h, t, c, s, dt) => {
@@ -621,16 +690,485 @@ const ENGINE = {
     }
   }
 };
+// ---- Natural disasters ----
+// Floating score/label text shared by several effects
+function drawPops(ctx, s, dt, color = '#ffffff', size = 14) {
+  ctx.font = `bold ${size}px "Courier New", monospace`;
+  ctx.textAlign = 'center';
+  s.pops = (s.pops || []).filter(pp => {
+    pp.life -= dt * 0.7; pp.y -= 22 * dt;
+    ctx.globalAlpha = Math.max(0, Math.min(1, pp.life * 1.5));
+    ctx.fillStyle = '#000'; ctx.fillText(pp.text, pp.x + 1.5, pp.y + 1.5);
+    ctx.fillStyle = pp.color || color; ctx.fillText(pp.text, pp.x, pp.y);
+    return pp.life > 0;
+  });
+  ctx.globalAlpha = 1;
+}
+const jaggedUp = (x, h) => {
+  const pts = [[x, h]]; let cx = x, cy = h;
+  const steps = Math.floor(rand(4, 8));
+  for (let i = 0; i < steps; i++) { cx += rand(-14, 14); cy -= rand(h * 0.06, h * 0.16); pts.push([cx, cy]); }
+  return pts;
+};
+
+const DISASTERS = {
+  earthquake: {
+    setup: () => ({ next: 0.8, until: 0, cracks: [], rocks: [] }),
+    tick: (s, dt, w, h, t, bar, mult) => {
+      if (t > s.next) {
+        s.until = t + rand(1.1, 2.2); s.next = s.until + rand(3, 7) / mult;
+        for (let i = 0; i < Math.round(rand(1, 3) * mult); i++) s.cracks.push({ pts: jaggedUp(rand(20, w - 20), h), grow: 0, life: 5 });
+      }
+      const quaking = t < s.until;
+      bar?.classList.toggle('fx-quaking', quaking);
+      if (quaking && Math.random() < dt * 14 * mult) s.rocks.push({ x: rand(0, w), y: -6, vy: rand(20, 80), vx: rand(-30, 30), r: rand(1.5, 4.5), rot: rand(0, TAU), bounced: 0 });
+    },
+    before: (ctx, w, h, t, c, s, dt) => {
+      const quaking = t < s.until;
+      if (quaking) ctx.translate(rand(-3, 3), rand(-2, 2));
+      s.cracks = s.cracks.filter(cr => {
+        cr.grow = Math.min(1, cr.grow + dt * 3); cr.life -= dt;
+        const n = Math.max(2, Math.ceil(cr.pts.length * cr.grow));
+        ctx.globalAlpha = Math.min(1, cr.life / 2);
+        for (const [color, width] of [['rgba(0,0,0,0.85)', 3.5], [c.accent, 1]]) {
+          ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+          cr.pts.slice(0, n).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+        }
+        return cr.life > 0;
+      });
+      ctx.globalAlpha = 1;
+      s.rocks = s.rocks.filter(r => {
+        r.vy += 700 * dt; r.y += r.vy * dt; r.x += r.vx * dt; r.rot += dt * 5;
+        if (r.y > h - r.r) { if (r.bounced++ > 1) return false; r.y = h - r.r; r.vy *= -0.4; }
+        ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.rot);
+        ctx.fillStyle = '#6b5a4a'; ctx.fillRect(-r.r, -r.r * 0.8, r.r * 2, r.r * 1.6);
+        ctx.restore();
+        return true;
+      });
+      if (quaking) ctx.setTransform(ctx.getTransform().a, 0, 0, ctx.getTransform().d, 0, 0);
+    }
+  },
+  tornado: {
+    setup: (w, h) => ({ x: w * 0.2, dir: 1, debris: Array.from({ length: 40 }, () => ({ a: rand(0, TAU), y: rand(0, h), v: rand(3, 6), size: rand(1.5, 4), color: pick(['#5b4a3a', '#7a6a55', '#3d5a2a', '#999']) })) }),
+    before: (ctx, w, h, t, c, s, dt) => {
+      s.x += s.dir * 38 * dt;
+      if (s.x > w * 0.9) s.dir = -1; if (s.x < w * 0.1) s.dir = 1;
+      const radius = (y) => 5 + Math.pow(1 - y / h, 1.6) * h * 0.55;
+      const center = (y) => s.x + Math.sin(y * 0.04 + t * 3) * 10 * (1 - y / h) + Math.sin(t * 0.7) * 6;
+      // Dust at the base
+      const dust = ctx.createRadialGradient(center(h), h, 0, center(h), h, h * 0.5);
+      dust.addColorStop(0, 'rgba(150,130,100,0.45)'); dust.addColorStop(1, 'transparent');
+      ctx.fillStyle = dust; ctx.fillRect(0, 0, w, h);
+      ctx.lineWidth = 1.2;
+      for (let y = 0; y < h; y += 4) {
+        ctx.strokeStyle = `rgba(190,190,200,${0.12 + 0.18 * (y / h)})`;
+        ctx.beginPath(); ctx.ellipse(center(y), y, radius(y), radius(y) * 0.16, 0, rand(0, 1), Math.PI + rand(1, 2)); ctx.stroke();
+      }
+      for (const d of s.debris) {
+        d.a += d.v * dt * (1.5 + (1 - d.y / h)); d.y -= 22 * dt; if (d.y < 0) d.y = h;
+        const r = radius(d.y), front = Math.sin(d.a) > 0;
+        ctx.globalAlpha = front ? 0.95 : 0.35;
+        ctx.fillStyle = d.color;
+        ctx.fillRect(center(d.y) + Math.cos(d.a) * r - d.size / 2, d.y + Math.sin(d.a) * r * 0.16, d.size, d.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+  },
+  volcano: {
+    setup: (w, h) => {
+      const vw = Math.min(h * 1.5, w * 0.35), vx = w > 600 ? w - vw * 0.55 : w * 0.78;
+      return { vx, vw, vh: h * 0.55, pops: [] };
+    },
+    count: (w) => Math.max(18, w / 25),
+    make: (w, h, first, s) => {
+      const cx = s.vx, cy = h - s.vh;
+      if (Math.random() < 0.3) return { kind: 'bomb', x: cx + rand(-4, 4), y: cy, vx: rand(-90, 90), vy: -rand(h * 1.2, h * 2.2), life: 1 };
+      return { kind: 'ash', x: cx + rand(-6, 6), y: first ? rand(0, cy) : cy, vx: rand(10, 40), vy: -rand(15, 40), r: rand(4, 10), life: first ? rand(0, 1) : 1 };
+    },
+    step: (p, dt, w, h) => {
+      if (p.kind === 'bomb') { p.vy += h * 2.6 * dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.y < h; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += 8 * dt; p.life -= dt * 0.18; return p.life > 0;
+    },
+    before: (ctx, w, h, t, c, s) => {
+      const { vx, vw, vh } = s, top = h - vh;
+      const glow = ctx.createRadialGradient(vx, top, 0, vx, top, vh);
+      glow.addColorStop(0, `rgba(255,90,0,${0.45 + Math.sin(t * 6) * 0.1})`); glow.addColorStop(1, 'transparent');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#1c100a';
+      ctx.beginPath(); ctx.moveTo(vx - vw / 2, h); ctx.lineTo(vx - vw * 0.08, top); ctx.lineTo(vx + vw * 0.08, top); ctx.lineTo(vx + vw / 2, h); ctx.fill();
+      // Lava running down
+      ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      for (const k of [-1, 0.4, 1]) {
+        const g = ctx.createLinearGradient(0, top, 0, h);
+        g.addColorStop(0, '#ffd23f'); g.addColorStop(0.6, '#ff4d00'); g.addColorStop(1, 'rgba(120,0,0,0)');
+        ctx.strokeStyle = g; ctx.beginPath(); ctx.moveTo(vx + k * vw * 0.05, top);
+        for (let y = top; y < h; y += 6) ctx.lineTo(vx + k * vw * 0.05 + (y - top) * k * 0.35 + Math.sin(y * 0.2 + k) * 2, y);
+        ctx.stroke();
+      }
+    },
+    draw: (ctx, p) => {
+      if (p.kind === 'bomb') {
+        ctx.fillStyle = '#ffb000'; ctx.shadowColor = '#ff4d00'; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
+      } else {
+        ctx.fillStyle = `rgba(90,85,80,${0.35 * p.life})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
+      }
+    }
+  },
+  meteors: {
+    setup: () => ({ impacts: [] }),
+    count: (w) => Math.max(3, w / 220),
+    make: (w, h, first) => ({ x: rand(w * 0.1, w * 1.3), y: first ? rand(-h, h * 0.5) : rand(-h, -10), vx: -rand(220, 420), vy: rand(160, 300), size: rand(1.5, 3.2), trail: rand(40, 110) }),
+    step: (p, dt, w, h, s) => {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y >= h - 2) { s.impacts.push({ x: p.x, life: 1, size: p.size }); return false; }
+      return p.x > -50;
+    },
+    draw: (ctx, p, c) => {
+      const len = Math.hypot(p.vx, p.vy), ux = p.vx / len, uy = p.vy / len;
+      const g = ctx.createLinearGradient(p.x, p.y, p.x - ux * p.trail, p.y - uy * p.trail);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, c.accent); g.addColorStop(1, 'transparent');
+      ctx.strokeStyle = g; ctx.lineWidth = p.size; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - ux * p.trail, p.y - uy * p.trail); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.shadowColor = c.accent; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
+    },
+    after: (ctx, w, h, t, c, s, dt) => {
+      s.impacts = s.impacts.filter(im => {
+        im.life -= dt * 1.4;
+        const r = (1 - im.life) * 26 * im.size / 2;
+        const g = ctx.createRadialGradient(im.x, h, 0, im.x, h, r + 1);
+        g.addColorStop(0, `rgba(255,220,150,${im.life})`); g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g; ctx.fillRect(im.x - r - 1, h - r - 1, r * 2 + 2, r + 2);
+        return im.life > 0;
+      });
+    }
+  },
+  tsunami: {
+    setup: () => ({ spray: [] }),
+    before: (ctx, w, h, t, c, s, dt) => {
+      const surge = Math.max(0, Math.sin(t * 0.55)) ** 3; // a big wave every ~11s
+      const layers = [['#0b3c66', 0.28, 0.6, 0], ['#0e5a96', 0.22, 0.9, 1.3], ['#1a7fc4', 0.15, 1.3, 2.6]];
+      layers.forEach(([color, base, speed, k], i) => {
+        const level = h * (1 - base - surge * 0.32 * (i + 1) / 3);
+        const crestX = ((t * 90 * speed) % (w + 400)) - 200;
+        const y = (x) => level + Math.sin(x * 0.018 + t * speed * 2 + k) * 6 - Math.exp(-((x - crestX) ** 2) / 9000) * surge * h * 0.25;
+        ctx.globalAlpha = 0.75; ctx.fillStyle = color;
+        ctx.beginPath(); ctx.moveTo(0, h);
+        for (let x = 0; x <= w; x += 8) ctx.lineTo(x, y(x));
+        ctx.lineTo(w, h); ctx.fill();
+        if (i === layers.length - 1) {
+          ctx.globalAlpha = 0.8; ctx.strokeStyle = '#e6f7ff'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); for (let x = 0; x <= w; x += 8) (x ? ctx.lineTo(x, y(x)) : ctx.moveTo(x, y(x))); ctx.stroke();
+          if (surge > 0.3 && Math.random() < dt * 30) s.spray.push({ x: crestX + rand(-20, 20), y: y(crestX), vx: rand(-40, 80), vy: -rand(60, 140), life: 1 });
+        }
+      });
+      ctx.fillStyle = '#e6f7ff';
+      s.spray = s.spray.filter(sp => {
+        sp.vy += 260 * dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt;
+        ctx.globalAlpha = Math.max(0, sp.life); ctx.fillRect(sp.x, sp.y, 2, 2);
+        return sp.life > 0;
+      });
+      ctx.globalAlpha = 1;
+    }
+  },
+  sandstorm: {
+    count: (w) => w / 3,
+    make: (w, h, first) => ({ x: first ? rand(0, w) : rand(-60, -5), y: rand(0, h), vx: rand(280, 650), len: rand(4, 18), color: pick(['#d8b878', '#c49a5a', '#e8d2a0', '#a77b46']) }),
+    step: (p, dt, w, h, s, t) => { p.x += p.vx * dt; p.y += Math.sin(t * 3 + p.x * 0.01) * 20 * dt; return p.x < w + 20; },
+    before: (ctx, w, h, t) => {
+      ctx.fillStyle = `rgba(190,150,90,${0.16 + Math.sin(t * 0.9) * 0.06})`; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i++) {
+        const x = ((t * (60 + i * 25) + i * 300) % (w + 400)) - 200, y = h * (0.3 + i * 0.17), r = h * 0.6;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(200,160,100,0.25)'); g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    },
+    draw: (ctx, p) => {
+      ctx.strokeStyle = p.color; ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.len, p.y); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  },
+  hail: {
+    setup: () => ({ shards: [] }),
+    count: (w) => w / 14,
+    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(-h, h) : rand(-40, -5), vy: rand(380, 620), vx: rand(-20, 20), r: rand(1.4, 3.6), bounces: 0 }),
+    step: (p, dt, w, h, s) => {
+      p.vy += 300 * dt; p.y += p.vy * dt; p.x += p.vx * dt;
+      if (p.y > h - p.r) {
+        if (p.bounces++ >= 1) {
+          for (let i = 0; i < 3; i++) s.shards.push({ x: p.x, y: h - 2, vx: rand(-60, 60), vy: -rand(30, 90), life: 1 });
+          return false;
+        }
+        p.y = h - p.r; p.vy = -p.vy * 0.32; p.vx = rand(-70, 70);
+      }
+      return true;
+    },
+    draw: (ctx, p) => {
+      ctx.fillStyle = '#eaf6ff'; ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.35, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+    },
+    after: (ctx, w, h, t, c, s, dt) => {
+      ctx.fillStyle = '#eaf6ff';
+      s.shards = s.shards.filter(sh => {
+        sh.vy += 400 * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.life -= dt * 2;
+        ctx.globalAlpha = Math.max(0, sh.life); ctx.fillRect(sh.x, sh.y, 1.5, 1.5);
+        return sh.life > 0 && sh.y < h;
+      });
+      ctx.globalAlpha = 1;
+    }
+  },
+  blizzard: {
+    count: (w) => w / 3,
+    make: (w, h, first) => ({ x: first ? rand(0, w) : rand(-80, -5), y: rand(-10, h), vx: rand(180, 380), vy: rand(30, 90), r: rand(0.8, 2.6) }),
+    step: (p, dt, w, h, s, t) => { p.x += p.vx * dt * (1 + Math.sin(t * 0.8) * 0.3); p.y += p.vy * dt; return p.x < w + 10 && p.y < h + 10; },
+    before: (ctx, w, h, t) => { ctx.fillStyle = `rgba(220,235,255,${0.08 + Math.max(0, Math.sin(t * 0.5)) * 0.12})`; ctx.fillRect(0, 0, w, h); },
+    draw: (ctx, p) => {
+      ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.4 + p.r / 5; ctx.lineWidth = p.r;
+      ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.02, p.y - p.vy * 0.02); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+};
+
+// ---- Sports (generic balls and venues; no team marks) ----
+function drawBall(ctx, kind, x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  if (kind === 'basketball') {
+    ctx.fillStyle = '#e8762b'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#3a1a05'; ctx.lineWidth = Math.max(1, r * 0.12);
+    ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-r * 1.25, 0, r * 0.85, -0.85, 0.85); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 1.25, 0, r * 0.85, Math.PI - 0.85, Math.PI + 0.85); ctx.stroke();
+  } else if (kind === 'soccer') {
+    ctx.fillStyle = '#f5f5f5'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#1b1b1b';
+    const pent = (cx, cy, s) => { ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * TAU / 5; ctx.lineTo(cx + Math.cos(a) * s, cy + Math.sin(a) * s); } ctx.fill(); };
+    pent(0, 0, r * 0.38);
+    for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * TAU / 5; pent(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92, r * 0.28); }
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+  } else if (kind === 'baseball') {
+    ctx.fillStyle = '#fbf8ef'; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d0202f'; ctx.lineWidth = Math.max(0.8, r * 0.14);
+    ctx.beginPath(); ctx.arc(-r * 1.35, 0, r, -0.75, 0.75); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r * 1.35, 0, r, Math.PI - 0.75, Math.PI + 0.75); ctx.stroke();
+  } else if (kind === 'football') {
+    ctx.fillStyle = '#7b3f17'; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.6, r, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, r * 0.14);
+    ctx.beginPath(); ctx.moveTo(-r * 0.55, 0); ctx.lineTo(r * 0.55, 0); ctx.stroke();
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * r * 0.22, -r * 0.28); ctx.lineTo(i * r * 0.22, r * 0.28); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(-r * 1.25, -r * 0.5); ctx.lineTo(-r * 1.25, r * 0.5); ctx.moveTo(r * 1.25, -r * 0.5); ctx.lineTo(r * 1.25, r * 0.5); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const SPORTS = {
+  football: {
+    setup: () => ({ pops: [] }),
+    count: (w) => Math.max(2, w / 350),
+    make: (w, h, first) => {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      return { dir, x: dir > 0 ? -20 : w + 20, y: h * rand(0.7, 0.9), vx: dir * rand(220, 380), vy: -rand(h * 1.1, h * 1.6), spin: 0, delay: first ? rand(0, 2) : rand(0, 1.5) };
+    },
+    step: (p, dt, w, h, s) => {
+      if (p.delay > 0) { p.delay -= dt; return true; }
+      p.vy += h * 2.4 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 18;
+      if (p.y > h + 10) { if (Math.random() < 0.35) s.pops.push({ x: Math.min(w - 60, Math.max(60, p.x)), y: h * 0.7, text: pick(['TOUCHDOWN!', 'FIELD GOAL', 'FIRST DOWN']), life: 1.4 }); return false; }
+      return p.x > -40 && p.x < w + 40;
+    },
+    before: (ctx, w, h, t, c) => {
+      ctx.fillStyle = hexA(c.primary, 0.1); ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
+      const gap = Math.max(50, w / 12);
+      for (let x = (w % gap) / 2; x < w; x += gap) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let x = 0; x < w; x += gap / 5) { ctx.beginPath(); ctx.moveTo(x, h * 0.3); ctx.lineTo(x, h * 0.3 + 4); ctx.moveTo(x, h * 0.7); ctx.lineTo(x, h * 0.7 + 4); ctx.stroke(); }
+    },
+    draw: (ctx, p, c, s, t, w, h) => { if (p.delay <= 0) drawBall(ctx, 'football', p.x, p.y, h > 90 ? 6 : 5, Math.atan2(p.vy, p.vx) + Math.sin(p.spin) * 0.08); },
+    after: (ctx, w, h, t, c, s, dt) => drawPops(ctx, s, dt, c.accent, h > 90 ? 16 : 12)
+  },
+  basketball: {
+    setup: (w, h) => ({ hoop: { x: w - Math.min(90, w * 0.12), y: h * 0.38 }, pops: [], swish: 0 }),
+    count: (w) => Math.max(1, w / 500),
+    make: (w, h, first, s) => {
+      const x0 = rand(w * 0.05, w * 0.55), y0 = h * 0.95, T = rand(1, 1.6), g = h * 1.8;
+      const make = Math.random() < 0.65;
+      const tx = s.hoop.x + (make ? 0 : pick([-16, 16])), ty = s.hoop.y - 4;
+      return { x: x0, y: y0, vx: (tx - x0) / T, vy: (ty - y0 - 0.5 * g * T * T) / T, g, T, age: 0, make, three: x0 < w * 0.25, phase: 'fly', rot: 0, delay: first ? rand(0, 1.5) : rand(0.2, 1.2) };
+    },
+    step: (p, dt, w, h, s) => {
+      if (p.delay > 0) { p.delay -= dt; return true; }
+      p.age += dt; p.rot += dt * 6;
+      if (p.phase === 'fly' && p.age >= p.T) {
+        if (p.make) { p.phase = 'drop'; p.x = s.hoop.x; p.vx = 0; p.vy = 60; s.swish = 1; s.pops.push({ x: s.hoop.x - 30, y: s.hoop.y - 6, text: p.three ? '+3' : '+2', life: 1.2 }); }
+        else { p.phase = 'miss'; p.vx = -p.vx * 0.35; p.vy = -Math.abs(p.vy) * 0.35; }
+      }
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      return p.y < h + 20;
+    },
+    after: (ctx, w, h, t, c, s, dt) => {
+      const { x, y } = s.hoop, r = h > 90 ? 15 : 12;
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5;
+      ctx.fillRect(x + r * 0.6, y - r * 2.2, 4, r * 2.8);
+      s.swish = Math.max(0, s.swish - dt * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1;
+      for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(x + i * r / 3.2, y); ctx.lineTo(x + i * r / 5 + Math.sin(t * 20) * s.swish * 3, y + r * 1.3 + s.swish * 6); ctx.stroke(); }
+      ctx.strokeStyle = c.primary; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.28, 0, 0, TAU); ctx.stroke();
+      drawPops(ctx, s, dt, c.accent, h > 90 ? 18 : 14);
+    },
+    draw: (ctx, p, c, s, t, w, h) => { if (p.delay <= 0) drawBall(ctx, 'basketball', p.x, p.y, h > 90 ? 8 : 6, p.rot); }
+  },
+  soccer: {
+    setup: (w, h) => ({ goal: w - 18, pops: [] }),
+    count: (w) => Math.max(2, w / 350),
+    make: (w, h, first) => ({ x: first ? rand(-w * 0.5, w * 0.4) : rand(-60, -15), y: h * rand(0.4, 0.8), vx: rand(150, 300), vy: -rand(40, 140), rot: 0 }),
+    step: (p, dt, w, h, s) => {
+      const r = h > 90 ? 8 : 6;
+      p.vy += 520 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vx / r * dt;
+      if (p.y > h - r) { p.y = h - r; p.vy = -Math.abs(p.vy) * 0.62; }
+      if (p.x > s.goal - 4) { s.pops.push({ x: s.goal - 50, y: h * 0.45, text: 'GOAL!', life: 1.3 }); return false; }
+      return true;
+    },
+    before: (ctx, w, h, t, c, s) => {
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(w / 2, h, h * 0.55, Math.PI, TAU); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+      // Goal net on the right
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
+      ctx.strokeRect(s.goal, h * 0.25, 30, h * 0.75);
+      ctx.lineWidth = 0.6; ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      for (let y = h * 0.25; y < h; y += 6) { ctx.beginPath(); ctx.moveTo(s.goal, y); ctx.lineTo(w, y); ctx.stroke(); }
+    },
+    draw: (ctx, p, c, s, t, w, h) => drawBall(ctx, 'soccer', p.x, p.y, h > 90 ? 8 : 6, p.rot),
+    after: (ctx, w, h, t, c, s, dt) => drawPops(ctx, s, dt, c.accent, h > 90 ? 18 : 14)
+  },
+  baseball: {
+    setup: () => ({ pops: [] }),
+    count: (w) => Math.max(2, w / 400),
+    make: (w, h, first) => ({ x: -10, y: h * rand(0.75, 0.95), vx: rand(300, 520), vy: -rand(h * 0.9, h * 1.7), trail: [], rot: 0, delay: first ? rand(0, 2) : rand(0.3, 1.5), called: false }),
+    step: (p, dt, w, h, s) => {
+      if (p.delay > 0) { p.delay -= dt; return true; }
+      p.vy += h * 1.3 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 20;
+      p.trail.push([p.x, p.y]); if (p.trail.length > 14) p.trail.shift();
+      if (!p.called && p.x > w * 0.75 && p.y < h * 0.4) { p.called = true; s.pops.push({ x: Math.min(w - 70, p.x), y: h * 0.75, text: 'HOME RUN!', life: 1.4 }); }
+      return p.x < w + 20 && p.y < h + 20;
+    },
+    draw: (ctx, p, c, s, t, w, h) => {
+      if (p.delay > 0) return;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.beginPath();
+      p.trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+      drawBall(ctx, 'baseball', p.x, p.y, h > 90 ? 5 : 4, p.rot);
+    },
+    after: (ctx, w, h, t, c, s, dt) => drawPops(ctx, s, dt, c.accent, h > 90 ? 16 : 12)
+  },
+  hockey: {
+    count: (w) => Math.max(3, w / 220),
+    make: (w, h, first) => { const dir = Math.random() < 0.5 ? 1 : -1; return { x: first ? rand(0, w) : dir > 0 ? -10 : w + 10, y: rand(h * 0.2, h * 0.9), vx: dir * rand(250, 520), vy: rand(-120, 120), trail: [] }; },
+    step: (p, dt, w, h) => {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y < 6 || p.y > h - 6) p.vy = -p.vy;
+      p.trail.push([p.x, p.y]); if (p.trail.length > 20) p.trail.shift();
+      return p.x > -30 && p.x < w + 30;
+    },
+    before: (ctx, w, h) => {
+      ctx.fillStyle = 'rgba(200,230,255,0.12)'; ctx.fillRect(0, 0, w, h);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(220,30,40,0.45)'; ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+      ctx.strokeStyle = 'rgba(30,90,220,0.45)';
+      for (const x of [w * 0.3, w * 0.7]) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(220,30,40,0.35)'; ctx.beginPath(); ctx.arc(w / 2, h / 2, h * 0.32, 0, TAU); ctx.stroke();
+    },
+    draw: (ctx, p, c, s, t, w, h) => {
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1; ctx.beginPath();
+      p.trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+      const r = h > 90 ? 7 : 5;
+      ctx.fillStyle = '#0d0d0d'; ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.45, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#444'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 1, r, r * 0.45, 0, Math.PI, TAU); ctx.stroke();
+    }
+  },
+  stadium: {
+    setup: (w) => ({ flashes: [], crowd: Math.ceil(w / 9) }),
+    before: (ctx, w, h, t, c, s, dt) => {
+      // Spotlights sweeping from the corners
+      ctx.globalCompositeOperation = 'lighter';
+      [[0, 0.6], [w, -0.6], [w * 0.3, 0.3], [w * 0.7, -0.3]].forEach(([x, k], i) => {
+        const a = -Math.PI / 2 + Math.sin(t * 0.7 + i * 1.7) * 0.7 + k * 0.4, len = h * 2.2, spread = 0.12;
+        const g = ctx.createLinearGradient(x, h, x + Math.cos(a) * len, h + Math.sin(a) * len);
+        g.addColorStop(0, hexA(i % 2 ? c.accent : c.primary, 0.32)); g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, h);
+        ctx.lineTo(x + Math.cos(a - spread) * len, h + Math.sin(a - spread) * len);
+        ctx.lineTo(x + Math.cos(a + spread) * len, h + Math.sin(a + spread) * len); ctx.fill();
+      });
+      ctx.globalCompositeOperation = 'source-over';
+      // The crowd doing the wave
+      ctx.fillStyle = '#07070c';
+      const wave = (t * 140) % (w + 300) - 150;
+      for (let i = 0; i < s.crowd; i++) {
+        const x = i * 9 + 4, lift = Math.exp(-((x - wave) ** 2) / 1800) * 9;
+        ctx.beginPath(); ctx.arc(x, h - 9 - lift, 3.4, 0, TAU); ctx.fill();
+        ctx.fillRect(x - 4, h - 7 - lift, 8, 8 + lift);
+        if (lift > 6) { ctx.fillRect(x - 5, h - 18 - lift, 1.5, 7); ctx.fillRect(x + 3.5, h - 18 - lift, 1.5, 7); }
+      }
+      // Camera flashes in the stands
+      if (Math.random() < dt * 9) s.flashes.push({ x: rand(0, w), y: h - rand(4, 20), life: 1 });
+      s.flashes = s.flashes.filter(f => {
+        f.life -= dt * 5;
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 10);
+        g.addColorStop(0, `rgba(255,255,255,${f.life})`); g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g; ctx.fillRect(f.x - 10, f.y - 10, 20, 20);
+        return f.life > 0;
+      });
+    }
+  },
+  racing: {
+    count: (w) => w / 18,
+    make: (w, h, first) => ({ x: first ? rand(0, w) : w + rand(0, 40), y: rand(0, h - 12), vx: -rand(500, 1100), len: rand(20, 70) }),
+    step: (p, dt) => { p.x += p.vx * dt; return p.x + p.len > 0; },
+    setup: () => ({ cars: [], next: 0.5 }),
+    tick: (s, dt, w, h, t) => {
+      if (t > s.next) { s.next = t + rand(1.5, 3.5); s.cars.push({ x: -80, y: h - (h > 90 ? 22 : 18), v: rand(500, 800), color: pick(themePalette(s)) }); }
+    },
+    draw: (ctx, p) => {
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.len, p.y); ctx.stroke();
+    },
+    after: (ctx, w, h, t, c, s, dt) => {
+      // Scrolling checkered strip along the bottom
+      const sq = 6, off = (t * 160) % (sq * 2);
+      for (let row = 0; row < 2; row++) {
+        for (let x = -sq * 2 + off; x < w; x += sq) {
+          ctx.fillStyle = (Math.floor((x - off) / sq) + row) % 2 ? '#ffffff' : '#111111';
+          ctx.fillRect(x, h - sq * (2 - row), sq, sq);
+        }
+      }
+      s.cars = s.cars.filter(car => {
+        car.x += car.v * dt;
+        const L = h > 90 ? 46 : 36, H = L * 0.28, y = car.y;
+        ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(car.x - L * 1.6, y + H * 0.2, L * 1.6, H * 0.6);
+        ctx.fillStyle = car.color;
+        ctx.beginPath(); ctx.moveTo(car.x, y + H); ctx.lineTo(car.x + L * 0.15, y + H * 0.2); ctx.lineTo(car.x + L * 0.55, y);
+        ctx.lineTo(car.x + L * 0.8, y + H * 0.35); ctx.lineTo(car.x + L, y + H * 0.55); ctx.lineTo(car.x + L, y + H); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(car.x + L * 0.22, y + H, H * 0.42, 0, TAU); ctx.arc(car.x + L * 0.8, y + H, H * 0.42, 0, TAU); ctx.fill();
+        return car.x < w + 60;
+      });
+    }
+  }
+};
+Object.assign(ENGINE, DISASTERS, SPORTS);
+
 // A thunderstorm is heavy rain; the bolts come from ElectricBolts
 ENGINE.storm = { ...ENGINE.rain, count: (w) => w / 3 };
 
 function themeColors(el) {
   const css = getComputedStyle(el);
   const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
-  return { primary: v('--primary-color', '#00ff41'), accent: v('--accent-color', '#00ff41'), text: v('--text-color', '#ffffff'), danger: v('--danger-color', '#ff0040') };
+  return { primary: v('--primary-color', '#00ff41'), accent: v('--accent-color', '#00ff41'), secondary: v('--secondary-color', '#00aa00'), text: v('--text-color', '#ffffff'), danger: v('--danger-color', '#ff0040') };
 }
 
-export default function HeaderEffect({ effect, level = 'normal' }) {
+export default function HeaderEffect({ effect, level = 'normal', className = '' }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -652,6 +1190,7 @@ export default function HeaderEffect({ effect, level = 'normal' }) {
       canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       state = def.setup ? def.setup(w, h) : {};
+      state.c = colors;
       const n = def.count ? Math.round(def.count(w, h) * mult) : 0;
       parts = def.make ? Array.from({ length: n }, () => def.make(w, h, true, state)) : [];
     };
@@ -666,7 +1205,7 @@ export default function HeaderEffect({ effect, level = 'normal' }) {
       if (document.hidden || !w || !h) return;
       t += dt;
       colorAge += dt;
-      if (colorAge > 1) { colors = themeColors(bar); colorAge = 0; } // follow theme changes and rotation
+      if (colorAge > 1) { colors = themeColors(bar); state.c = colors; colorAge = 0; } // follow theme changes and rotation
       ctx.clearRect(0, 0, w, h);
       def.tick?.(state, dt, w, h, t, bar, mult);
       def.before?.(ctx, w, h, t, colors, state, dt);
@@ -689,5 +1228,5 @@ export default function HeaderEffect({ effect, level = 'normal' }) {
   }, [effect, level]);
 
   if (!ENGINE[effect]) return null;
-  return <canvas className={`header-effect fx-${effect}`} ref={ref} aria-hidden="true" />;
+  return <canvas className={`header-effect fx-${effect} ${className}`} ref={ref} aria-hidden="true" />;
 }
