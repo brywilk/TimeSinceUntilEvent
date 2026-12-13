@@ -29,12 +29,15 @@ tools, Slack or an AI assistant.
 ### Look and feel
 
 - **Themes** (69) in Big Ten, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming, Terminal and Classic,
-  with optional **random rotation** on a timer
+  with optional **random rotation** on a timer. Text stays readable on every theme: any text color too close
+  to its background is lightened just enough to reach 5:1 contrast, keeping its hue
 - **Holidays**: 15 holidays (New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Earth
   Day, Pride Month, Independence Day, Halloween, Día de los Muertos, Diwali, Thanksgiving, Hanukkah,
   Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and a tracker switches
-  to the holiday's theme while it's on, then goes back to your pick. Choose which holidays count. Dates
-  that move each year (Lunar New Year, Diwali, Hanukkah) are built in through 2030–2035
+  to the holiday's theme while it's on, then goes back to your pick. Choose which holidays count, and
+  **change when each one starts and stops** (e.g. Christmas from Dec 1): the change is saved as days
+  around the holiday, so it repeats every year, even for holidays whose date moves. Dates that move each
+  year (Lunar New Year, Diwali, Hanukkah) are built in through 2030–2035
 - **Header effects** (55), animated behind the title:
   - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
   - Natural disasters: Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard
@@ -171,7 +174,7 @@ HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
 | `DATABASE_PATH` | | Database file. Set = fixed (can't be changed in the app). Not set = `./data/incidents.db`, or whatever an admin picks in 🗄️ Database. |
 | `BACKUP_DIR` | | Where backups are saved (default: a `backups` folder next to the database) |
 | `BACKUP_EVERY_HOURS` | | Hours between automatic backups (default `24`; `0` turns them off) |
-| `BACKUP_KEEP` | | How many automatic backups to keep (default `14`) |
+| `BACKUP_KEEP` | | How many automatic backups to keep (default `7`) |
 | `CONFIG_DIR` | | Where the app saves a database location chosen in the app (default `./data`) |
 | `MAX_RESTORE_UPLOAD` | | Largest database file accepted for restore by upload (default `200mb`) |
 | `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
@@ -240,7 +243,7 @@ Everything lives in one SQLite file. Admins manage it from **🗄️ Database** 
 - Size, last write, SQLite version, journal mode, and row counts for every table.
 
 **Backups**
-- **Automatic:** every `BACKUP_EVERY_HOURS` (default 24). The newest `BACKUP_KEEP` (default 14) are kept.
+- **Automatic:** every `BACKUP_EVERY_HOURS` (default 24). The newest `BACKUP_KEEP` (default 7) are kept; older automatic ones are deleted.
   The check runs hourly, so a backup that was due while the machine was asleep happens when it wakes.
 - **Back up now** makes a manual backup at any time.
 - **⬇** downloads any backup as a `.db` file.
@@ -384,7 +387,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
-| `PUT` | `/api/holidays` | `{themes?: bool, enabled?: [ids]}`: ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after` and whether it's `custom`. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)

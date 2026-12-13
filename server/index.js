@@ -15,7 +15,7 @@ import {
 } from './database.js';
 import { fetchSecurityEvents } from './security-feeds.js';
 import { ensureSchema, DEFAULT_THEME } from './init-db.js';
-import { HOLIDAY_IDS, currentHoliday, holidayCalendar, parseHolidaySet } from './holidays.js';
+import { HOLIDAY_IDS, MAX_HOLIDAY_SPREAD, currentHoliday, holidayCalendar, parseHolidaySet, parseHolidayDates } from './holidays.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -81,6 +81,7 @@ async function initDb(path = dbLocation().path) {
     { table: 'counters', column: 'holiday_themes', definition: 'BOOLEAN DEFAULT 0' },
     { table: 'global_settings', column: 'holiday_themes', definition: 'BOOLEAN DEFAULT 0' },
     { table: 'global_settings', column: 'holiday_set', definition: 'TEXT' },
+    { table: 'global_settings', column: 'holiday_dates', definition: 'TEXT' },
     { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
     { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
     { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
@@ -744,9 +745,10 @@ const holidayNow = () => {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date();
 };
 async function siteHolidays() {
-  const gs = await db.get('SELECT holiday_themes, holiday_set FROM global_settings WHERE id = 1');
+  const gs = await db.get('SELECT holiday_themes, holiday_set, holiday_dates FROM global_settings WHERE id = 1');
   const set = parseHolidaySet(gs?.holiday_set);
-  return { themesOn: !!gs?.holiday_themes, set, holiday: currentHoliday(set, holidayNow()) };
+  const dates = parseHolidayDates(gs?.holiday_dates);
+  return { themesOn: !!gs?.holiday_themes, set, dates, holiday: currentHoliday(set, holidayNow(), dates) };
 }
 const holidayTheme = (h) => (h?.theme ? db.get('SELECT * FROM themes WHERE name = ?', [h.theme]) : null);
 
@@ -1150,18 +1152,33 @@ app.put('/api/counter/:id/count-mode', async (req, res) => {
 app.get('/api/holidays', async (req, res) => {
   try {
     const hol = await siteHolidays();
-    res.json({ holiday_themes: hol.themesOn, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow()) });
+    res.json({ holiday_themes: hol.themesOn, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow(), hol.dates) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load holidays' });
   }
 });
 
-// Body: {themes?: bool (main tracker switches to holiday themes), enabled?: [holiday ids]}
+// Body: {themes?: bool (main tracker switches to holiday themes), enabled?: [holiday ids],
+//        dates?: {id: {before, after} | null}} (days shown before/after the holiday's main day; null = default)
 app.put('/api/holidays', async (req, res) => {
   try {
     if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
-    const { themes, enabled } = req.body || {};
+    const { themes, enabled, dates } = req.body || {};
     const updates = {};
+    if (dates !== undefined) {
+      if (!dates || typeof dates !== 'object' || Array.isArray(dates)) return res.status(400).json({ error: 'dates must be an object' });
+      const saved = (await siteHolidays()).dates;
+      for (const [id, v] of Object.entries(dates)) {
+        if (!HOLIDAY_IDS.includes(id)) return res.status(400).json({ error: 'Unknown holiday' });
+        if (v === null) { delete saved[id]; continue; }
+        const before = Number(v?.before), after = Number(v?.after);
+        if (![before, after].every(n => Number.isInteger(n) && n >= 0 && n <= MAX_HOLIDAY_SPREAD)) {
+          return res.status(400).json({ error: `Days before and after must be whole numbers from 0 to ${MAX_HOLIDAY_SPREAD}` });
+        }
+        saved[id] = [before, after];
+      }
+      updates.holiday_dates = Object.keys(saved).length ? JSON.stringify(saved) : null;
+    }
     if (themes !== undefined) updates.holiday_themes = themes ? 1 : 0;
     if (enabled !== undefined) {
       if (!Array.isArray(enabled) || enabled.some(id => !HOLIDAY_IDS.includes(id))) return res.status(400).json({ error: 'Unknown holiday' });
@@ -1173,7 +1190,7 @@ app.put('/api/holidays', async (req, res) => {
     await db.run(`UPDATE global_settings SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = 1`, Object.values(updates));
     await logAction(req.user.id, 'HOLIDAYS_CHANGED', JSON.stringify(req.body), getClientIp(req));
     const hol = await siteHolidays();
-    res.json({ holiday_themes: hol.themesOn, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow()) });
+    res.json({ holiday_themes: hol.themesOn, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow(), hol.dates) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to save holidays' });
   }
@@ -2255,6 +2272,8 @@ async function autoBackupIfDue() {
   const every = backupEveryHours();
   if (!every || dbMaintenance || !db) return;
   const dir = backupDir(dbPath);
+  // Trim to the keep limit even when no backup is due, so lowering BACKUP_KEEP takes effect right away
+  try { pruneAutoBackups(dir, backupKeep()); } catch { /* folder not there yet */ }
   const last = listBackups(dir).find(b => b.kind === 'auto');
   if (last && Date.now() - Date.parse(last.created_at) < every * 3600 * 1000) return;
   const b = await createBackup('auto');

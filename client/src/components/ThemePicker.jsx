@@ -1,3 +1,4 @@
+import { readable } from '../contrast';
 import { getDefaultTheme } from '../siteConfig';
 const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 
@@ -25,7 +26,7 @@ export default function ThemePicker({ themes, activeId, onPick, disabled }) {
                 className={`theme-option ${activeId === t.id ? 'active' : ''}`}
                 onClick={() => onPick(t)}
                 disabled={disabled}
-                style={{ background: t.background_color, color: t.text_color, borderColor: t.primary_color }}
+                style={{ background: t.background_color, color: readable(t.text_color, t.background_color, 7), borderColor: readable(t.primary_color, t.background_color, 3) }}
               >
                 <span className="theme-swatches">
                   {[t.primary_color, t.accent_color, t.secondary_color, t.danger_color].map((c, i) => (

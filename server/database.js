@@ -42,8 +42,8 @@ export const backupEveryHours = () => {
   return Number.isFinite(n) && n >= 0 ? n : 24;
 };
 export const backupKeep = () => {
-  const n = parseInt(process.env.BACKUP_KEEP ?? '14', 10);
-  return Number.isFinite(n) && n >= 1 ? n : 14;
+  const n = parseInt(process.env.BACKUP_KEEP ?? '7', 10);
+  return Number.isFinite(n) && n >= 1 ? n : 7;
 };
 
 // On Fly only the mounted volume survives a restart or deploy

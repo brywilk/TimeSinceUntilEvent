@@ -5,6 +5,7 @@ import GlobalCounter from './components/GlobalCounter';
 import AuthPanel from './components/AuthPanel';
 import SecurityTicker, { DEFAULT_TICKER_TITLE } from './components/SecurityTicker';
 import { setSiteConfig } from './siteConfig';
+import { readableTheme } from './contrast';
 import ResetReasonDialog from './components/ResetReasonDialog';
 import AdminSidebar from './components/AdminSidebar';
 import HistoryPage from './components/HistoryPage';
@@ -209,7 +210,7 @@ function App() {
   }, [publicTracker]);
 
   useEffect(() => {
-    const theme = view.theme;
+    const theme = readableTheme(view.theme); // text colors nudged until they're easy to read
     if (!theme) return;
     const vars = {
       '--primary-color': theme.primary_color,

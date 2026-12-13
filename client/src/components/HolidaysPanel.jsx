@@ -7,12 +7,45 @@ const shortRange = (start, end) => {
   if (start === end) return md(a);
   return a.getMonth() === b.getMonth() ? `${md(a)} – ${b.getDate()}` : `${md(a)} – ${md(b)}`;
 };
+const noon = (ymd) => new Date(`${ymd}T12:00:00`);
+const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shift = (ymd, n) => { const d = noon(ymd); d.setDate(d.getDate() + n); return ymdOf(d); };
+const daysBetween = (a, b) => Math.round((noon(b) - noon(a)) / 86400000);
+const MAX_SPREAD = 60;
+
+// Pick when a holiday starts and stops showing. Saved as days around its main day, so it repeats each year.
+function DateEditor({ h, busy, onSave, onClose }) {
+  const [start, setStart] = useState(h.start);
+  const [end, setEnd] = useState(h.end);
+  const before = daysBetween(start, h.day), after = daysBetween(h.day, end);
+  const valid = start && end && before >= 0 && after >= 0 && before <= MAX_SPREAD && after <= MAX_SPREAD;
+  const mainDay = noon(h.day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return (
+    <div className="date-editor">
+      <div className="date-row">
+        <label>Starts<input type="date" value={start} min={shift(h.day, -MAX_SPREAD)} max={h.day} onChange={e => setStart(e.target.value)} disabled={busy} /></label>
+        <label>Ends<input type="date" value={end} min={h.day} max={shift(h.day, MAX_SPREAD)} onChange={e => setEnd(e.target.value)} disabled={busy} /></label>
+      </div>
+      <p className="api-hint">
+        {valid ? `${before} day${before === 1 ? '' : 's'} before and ${after} after ${mainDay}. ` : `Pick a start on or before ${mainDay} and an end on or after it (up to ${MAX_SPREAD} days either side). `}
+        {h.moves ? 'Its date moves each year; this keeps the same number of days around it.' : 'Repeats every year.'}
+      </p>
+      <div className="pw-row">
+        <button type="button" onClick={onClose} disabled={busy}>✕ Cancel</button>
+        {h.custom && <button type="button" onClick={() => onSave(null)} disabled={busy}>↺ Default</button>}
+        <button type="button" className="primary" onClick={() => onSave({ before, after })} disabled={busy || !valid}>✓ Save</button>
+      </div>
+    </div>
+  );
+}
+
 const away = (h) => (h.active ? 'ON NOW' : h.days_away === 0 ? 'today' : h.days_away === 1 ? 'tomorrow' : h.days_away != null ? `in ${h.days_away} days` : '');
 
 // Holiday themes for the main tracker, and which holidays count (also used by the Holiday Calendar effect)
 export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
 
   useEffect(() => {
     axios.get('/api/holidays').then(res => setData(res.data)).catch(err => fail(err, 'Failed to load holidays'));
@@ -81,15 +114,29 @@ export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects })
       <ul className="holiday-list">
         {data.holidays.map(h => (
           <li key={h.id} className={`${h.active ? 'active' : ''} ${enabled.has(h.id) ? '' : 'off'}`}>
-            <label>
-              <input type="checkbox" checked={enabled.has(h.id)} onChange={() => toggle(h.id)} disabled={busy} />
-              <span className="holiday-emoji" aria-hidden="true">{h.emoji}</span>
-              <span className="holiday-main">
-                <span className="holiday-name">{h.name}</span>
-                <span className="holiday-meta">{h.start ? shortRange(h.start, h.end) : h.when} · {h.theme}</span>
-              </span>
-              <span className={`holiday-when ${h.active ? 'now' : ''}`}>{away(h)}</span>
-            </label>
+            <div className="holiday-row">
+              <label>
+                <input type="checkbox" checked={enabled.has(h.id)} onChange={() => toggle(h.id)} disabled={busy} />
+                <span className="holiday-emoji" aria-hidden="true">{h.emoji}</span>
+                <span className="holiday-main">
+                  <span className="holiday-name">{h.name}</span>
+                  <span className="holiday-meta">{h.start ? shortRange(h.start, h.end) : 'no date listed this year'}{h.custom ? ' · custom' : ''} · {h.theme}</span>
+                </span>
+                <span className={`holiday-when ${h.active ? 'now' : ''}`}>{away(h)}</span>
+              </label>
+              {h.day && (
+                <button type="button" className="edit-dates" onClick={() => setEditing(editing === h.id ? null : h.id)} aria-expanded={editing === h.id} aria-label={`Change the dates for ${h.name}`} title="Change the dates">✎</button>
+              )}
+            </div>
+            {editing === h.id && (
+              <DateEditor
+                key={`${h.start}-${h.end}`}
+                h={h}
+                busy={busy}
+                onClose={() => setEditing(null)}
+                onSave={async (v) => { await save({ dates: { [h.id]: v } }, v ? `${h.name} dates saved` : `${h.name} back to its usual dates`); setEditing(null); }}
+              />
+            )}
           </li>
         ))}
       </ul>

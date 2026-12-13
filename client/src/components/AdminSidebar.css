@@ -1775,3 +1775,38 @@ a.nav-btn { text-decoration: none; }
 .tracker-editor .count-mode { margin-bottom: 10px; }
 .tracker-days.countdown { color: var(--accent-color); }
 .tracker-days.countdown::before { content: '▼'; font-size: 0.45em; vertical-align: middle; margin-right: 2px; opacity: 0.8; }
+
+/* ===== Readability: small menu text a little larger and less faded ===== */
+.admin-sidebar .api-hint { font-size: 0.76em; opacity: 0.85; }
+.admin-sidebar .page-desc { font-size: 0.76em; opacity: 0.85; }
+.admin-sidebar .nav-summary { font-size: 0.74em; opacity: 0.82; }
+.admin-sidebar .nav-label { font-size: 0.86em; }
+.admin-sidebar .nav-group-label, .admin-sidebar .list-head { font-size: 0.7em; opacity: 0.85; }
+.admin-sidebar .effect-group-label { font-size: 0.7em; opacity: 0.85; }
+.admin-sidebar .effect-chip { font-size: 0.74em; }
+.admin-sidebar .holiday-name { font-size: 0.82em; }
+.admin-sidebar .holiday-meta { font-size: 0.72em; opacity: 0.82; }
+.admin-sidebar .holiday-when { font-size: 0.7em; opacity: 0.85; }
+.admin-sidebar .role-chip { font-size: 0.66em; }
+.admin-sidebar .theme-option { font-size: 0.74em; font-weight: bold; letter-spacing: 0.3px; }
+.admin-sidebar .theme-group-title { opacity: 0.85; }
+.admin-sidebar .user-ip { opacity: 0.85; }
+
+/* Holiday date editing */
+.holiday-row { display: flex; align-items: center; }
+.holiday-row label { flex: 1; min-width: 0; }
+.edit-dates {
+  flex-shrink: 0; width: 30px; height: 30px; margin-right: 6px; border-radius: 6px; cursor: pointer;
+  background: none; border: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent); color: var(--primary-color);
+}
+.edit-dates:hover, .edit-dates[aria-expanded="true"] { background: color-mix(in srgb, var(--primary-color) 15%, transparent); }
+.date-editor { padding: 4px 10px 12px 36px; }
+.date-row { display: flex; gap: 8px; margin-bottom: 6px; }
+.date-row label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 0.7em; font-weight: bold; opacity: 0.9; }
+.date-row input {
+  width: 100%; box-sizing: border-box; padding: 6px; font-family: inherit; font-size: 1.05em; color-scheme: dark;
+  background: color-mix(in srgb, var(--primary-color) 5%, transparent); border: 1px solid var(--primary-color); color: var(--text-color);
+}
+.date-editor .pw-row button { font-size: 0.72em; padding: 6px; }
+.holiday-list .date-row label { padding: 0; cursor: default; align-items: stretch; }
+.holiday-list .date-row input { height: auto; }
