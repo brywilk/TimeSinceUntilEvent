@@ -80,7 +80,7 @@ function TrackerEditor({ tracker, themes, isAdmin, onSaved, onDeleted, flash, fa
         <input type="text" value={form.subtitle} maxLength={120} onChange={e => set('subtitle', e.target.value)} disabled={busy} />
       </div>
       <div className="settings-group">
-        <label>Incident Type:</label>
+        <label>Tracker Type:</label>
         <input type="text" value={form.incident_type} maxLength={80} onChange={e => set('incident_type', e.target.value)} disabled={busy} />
       </div>
       <div className="settings-group">

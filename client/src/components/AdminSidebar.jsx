@@ -208,7 +208,7 @@ export default function AdminSidebar({
             <input type="text" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} disabled={loading} />
           </div>
           <div className="settings-group">
-            <label>Incident Type:</label>
+            <label>Tracker Type:</label>
             <input type="text" value={incident} onChange={(e) => setIncident(e.target.value)} disabled={loading} />
           </div>
           <div className="settings-group">
