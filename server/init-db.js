@@ -4,6 +4,7 @@ import bcryptjs from 'bcryptjs';
 import crypto from 'crypto';
 import { realpathSync, mkdirSync } from 'fs';
 import { pathToFileURL } from 'url';
+import { dirname } from 'path';
 
 // [name, category, primary, secondary, background, accent, text, danger]
 // University themes use official school colors only (no marks or logos)
@@ -261,7 +262,7 @@ export async function ensureSchema(db) {
   if (!settings) {
     await db.run(
       'INSERT INTO global_settings (id, active_theme, tracker_name, tracker_subtitle, incident_type, ticker_speed, timezone) VALUES (1, ?, ?, ?, ?, ?, ?)',
-      [DEFAULT_THEME, '⚠️ INCIDENT TRACKER ⚠️', 'Cyber Security Events', 'Major Cyber Security Event', 100, 'America/New_York']
+      [DEFAULT_THEME, '⚠️ INCIDENT TRACKER ⚠️', 'Cyber Security Events', 'Major Cyber Security Event', 100, process.env.TRACKER_TIMEZONE || 'America/New_York']
     );
   }
 
@@ -312,8 +313,10 @@ export async function ensureSchema(db) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  mkdirSync('./data', { recursive: true });
-  const db = await open({ filename: './data/incidents.db', driver: sqlite3.Database });
+  const { dbLocation } = await import('./database.js');
+  const { path } = dbLocation();
+  mkdirSync(dirname(path), { recursive: true });
+  const db = await open({ filename: path, driver: sqlite3.Database });
   await ensureSchema(db);
   console.log(`✓ Database initialized with ${THEMES.length} themes`);
   await db.close();

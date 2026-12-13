@@ -10,7 +10,7 @@ export default function ApiTokens({ counterId, onChange }) {
   const [name, setName] = useState('');
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
 
   const load = () => axios.get(`/api/counter/${counterId}/tokens`).then(res => setTokens(res.data)).catch(() => {});
   useEffect(() => { load(); }, [counterId]);
@@ -36,18 +36,23 @@ export default function ApiTokens({ counterId, onChange }) {
     onChange?.();
   };
 
+  // Everything is built from the address this site is being used at, so every install shows its own
+  const origin = window.location.origin;
   const curl = created &&
-    `curl -X POST ${window.location.origin}/api/v1/reset \\\n  -H "X-API-Key: ${created.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"reason":"Describe the incident"}'`;
+    `curl -X POST ${origin}/api/v1/reset \\\n  -H "X-API-Key: ${created.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"reason":"Describe the incident"}'`;
+  const slackUrl = created && `${origin}/api/v1/slack?key=${created.token}`;
+  const mcpConfig = created && `URL:    ${origin}/api/v1/mcp\nHeader: X-API-Key: ${created.token}`;
 
-  const copy = async (text) => {
+  const copy = async (text, what) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopied(what);
+      setTimeout(() => setCopied(''), 1500);
     } catch {
-      setCopied(false);
+      setCopied('');
     }
   };
+  const copyLabel = (what, label) => (copied === what ? '✓ Copied' : label);
 
   return (
     <div className="api-tokens">
@@ -58,10 +63,17 @@ export default function ApiTokens({ counterId, onChange }) {
         <div className="token-reveal">
           <div className="token-warning">Copy this token now — it won't be shown again.</div>
           <code className="token-value">{created.token}</code>
+          <div className="token-use">Reset from a script</div>
           <pre className="token-curl">{curl}</pre>
+          <div className="token-use">Slack slash command Request URL</div>
+          <pre className="token-curl">{slackUrl}</pre>
+          <div className="token-use">MCP gateway</div>
+          <pre className="token-curl">{mcpConfig}</pre>
           <div className="token-actions">
-            <button onClick={() => copy(created.token)}>{copied ? '✓ Copied' : 'Copy token'}</button>
-            <button onClick={() => copy(curl)}>Copy curl</button>
+            <button onClick={() => copy(created.token, 'token')}>{copyLabel('token', 'Copy token')}</button>
+            <button onClick={() => copy(curl, 'curl')}>{copyLabel('curl', 'Copy curl')}</button>
+            <button onClick={() => copy(slackUrl, 'slack')}>{copyLabel('slack', 'Copy Slack URL')}</button>
+            <button onClick={() => copy(`${origin}/api/v1/mcp`, 'mcp')}>{copyLabel('mcp', 'Copy MCP URL')}</button>
             <button onClick={() => setCreated(null)}>Done</button>
           </div>
         </div>

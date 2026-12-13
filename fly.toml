@@ -1,5 +1,5 @@
 app = "your-app-name"  # must be unique on Fly; also used for the keep-awake ping
-primary_region = "iad"  # pick a region near you: fly platform regions
+primary_region = "your-region"  # a Fly region code near you: flyctl platform regions
 
 [[mounts]]
   source = "incidents_data"
@@ -12,7 +12,7 @@ primary_region = "iad"  # pick a region near you: fly platform regions
   protocol = "tcp"
   internal_port = 3001
   processes = ["app"]
-  # Standby only on weekends: on weekdays (Eastern) the server pings itself so Fly never
+  # Standby only on weekends: on weekdays (TRACKER_TIMEZONE) the server pings itself so Fly never
   # sees it idle. On weekends Fly suspends it when idle and resumes it on the next request.
   # Suspend keeps memory, so a resume takes a few hundred ms instead of a ~2-5s cold boot,
   # which keeps Slack slash commands inside Slack's 3-second limit. (If a snapshot is lost
@@ -47,6 +47,8 @@ primary_region = "iad"  # pick a region near you: fly platform regions
   # DEFAULT_THEME = "Matrix"          # theme for a new install and for new trackers
   # FOOTER_TEXT = "Powered by Example Security Team"
   # LOGIN_COUNTRIES = "US"            # ISO country codes allowed to sign in; unset = anywhere
+  # TRACKER_TIMEZONE = "America/Chicago"  # days tick over at 6:00 AM here (default America/New_York)
+  # DATABASE_PATH = "/app/data/incidents.db"  # leave unset to choose it from the Database screen
   # TRACKER_URL = "https://tracker.example.com"   # your custom domain, used by the wake-up workflow
 
 [processes]

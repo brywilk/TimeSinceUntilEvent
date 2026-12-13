@@ -8,6 +8,8 @@ import LinksPanel from './LinksPanel';
 import ThemeRotation from './ThemeRotation';
 import UsersPanel from './UsersPanel';
 import AccountPanel from './AccountPanel';
+import EndpointsPanel from './EndpointsPanel';
+import DatabasePanel from './DatabasePanel';
 import { DEFAULT_TICKER_TITLE, MAX_TICKER_TITLE } from './SecurityTicker';
 
 const TIMEZONES = [
@@ -283,6 +285,14 @@ export default function AdminSidebar({
     {
       key: 'tokens', label: '🔑 API Tokens', show: isAdmin,
       render: () => <AdminTokensPanel fail={fail} />
+    },
+    {
+      key: 'endpoints', label: '🔌 Endpoints', show: isAdmin,
+      render: () => <EndpointsPanel fail={fail} />
+    },
+    {
+      key: 'database', label: '🗄️ Database', show: isAdmin,
+      render: () => <DatabasePanel flash={flash} fail={fail} />
     },
     {
       key: 'account', label: '🔐 My Account', show: !!user,

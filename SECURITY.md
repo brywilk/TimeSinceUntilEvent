@@ -21,7 +21,11 @@ tested. You should get a reply within a week.
 
 **Other**
 - Optionally limit sign-in by country with `LOGIN_COUNTRIES`.
-- The action log (gear → Log) records sign-ins, failed sign-ins, resets, password changes and key use.
+- The action log (gear → Log) records sign-ins, failed sign-ins, resets, password changes, key use, and
+  every backup, download, restore and database switch.
+- **Backups are full copies of the database**, password hashes and API key hashes included. Store downloaded
+  backups somewhere private.
+- Restoring or changing the database location requires the admin to re-enter their password.
 
 ## What's stored
 

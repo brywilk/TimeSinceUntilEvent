@@ -6,7 +6,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 
 ## ✨ Features
 
-- **Main tracker** that counts up every day at **6:00 AM Eastern**, with a longest-streak record and
+- **Main tracker** that counts up every day at **6:00 AM** in your time zone, with a longest-streak record and
   a progress bar toward beating it
 - **Personal trackers** for every user, each with its own share page (`/t/<slug>`), theme, links and
   public/private setting
@@ -16,6 +16,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 - **SANS ISC threat level** (Infocon) shown on the counter
 - **Themes**: Classic, Cyberpunk, Retro Gaming and Big Ten school colors, with optional **random
   rotation** on a timer
+- **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
 - **Gear menu** for everyone: history and links for visitors; trackers, settings and admin tools by permission
 - **Permissions per account**: reset the counter, change settings, admin
 - **Security**: 14-character minimum passwords, bcrypt hashing, 30-day sessions that renew on each visit,
@@ -31,7 +32,7 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 | Change own password | | ✅ | ✅ | ✅ | ✅ |
 | Log an incident / undo the latest reset on the main tracker | | | ✅ | | ✅ |
 | Main tracker title, theme, rotation, ticker, feeds | | | | ✅ | ✅ |
-| Main tracker links, users, API keys, action log, clear record | | | | | ✅ |
+| Main tracker links, users, API keys, endpoints, database and backups, action log, clear record | | | | | ✅ |
 
 ## 🛠️ Local development
 
@@ -78,10 +79,17 @@ set -a; source .env; set +a; npm run dev
 | `FOOTER_TEXT` | | Text in the bottom-left footer, e.g. `Powered by Example Security Team` (default: none) |
 | `LOGIN_COUNTRIES` | | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed. Not set = anywhere. |
 | `TRACKER_URL` | | Your custom domain, used by the wake-up workflow (default `https://<app>.fly.dev`) |
+| `TRACKER_TIMEZONE` | | IANA time zone the days tick over in at 6:00 AM, and that sets weekdays vs. weekends for uptime (default `America/New_York`) |
+| `DATABASE_PATH` | | Database file. Set = fixed (can't be changed in the app). Not set = `./data/incidents.db`, or whatever an admin picks in 🗄️ Database. |
+| `BACKUP_DIR` | | Where backups are saved (default: a `backups` folder next to the database) |
+| `BACKUP_EVERY_HOURS` | | Hours between automatic backups (default `24`; `0` turns them off) |
+| `BACKUP_KEEP` | | How many automatic backups to keep (default `14`) |
+| `CONFIG_DIR` | | Where the app saves a database location chosen in the app (default `./data`) |
+| `MAX_RESTORE_UPLOAD` | | Largest database file accepted for restore by upload (default `200mb`) |
 | `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
 
 **Secrets** (`JWT_SECRET`, `SLACK_SIGNING_SECRET`, `ADMIN_INITIAL_PASSWORD`) go in `flyctl secrets set NAME=value`.
-**Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `LOGIN_COUNTRIES`, `TRACKER_URL`, the MCP and Slack lists) can go in the
+**Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `LOGIN_COUNTRIES`, `TRACKER_URL`, `TRACKER_TIMEZONE`, the MCP and Slack lists) can go in the
 `[env]` section of `fly.toml`.
 
 ## 🚀 Deployment (Fly.io)
@@ -95,17 +103,85 @@ See **[docs/DEPLOY.md](docs/DEPLOY.md)** for a step-by-step first deploy. In sho
 
 ### Uptime schedule
 
-- **Monday–Friday (Eastern):** always on. The server pings its own Fly address once a minute so it is
+- **Monday–Friday** (in `TRACKER_TIMEZONE`): always on. The server pings its own Fly address once a minute so it is
   never idle.
 - **Saturday–Sunday:** when nobody is using it, Fly **suspends** the machine (its memory is saved). The
   next request, whether a visitor, Slack or MCP, resumes it in a few hundred milliseconds, with no
   separate wake-up call needed. After a deploy, or if Fly loses the snapshot, the first request does a
   normal cold start instead (a few seconds).
-- `.github/workflows/wake.yml` pings the site Monday at 12:00 AM ET, weekdays at 5:50 AM ET, and daily at
-  6:02 AM ET.
+- `.github/workflows/wake.yml` pings the site Monday at 12:00 AM, weekdays at 5:50 AM, and daily at
+  6:02 AM. Its times are written for the default time zone; shift them if you change `TRACKER_TIMEZONE`.
 
 Day counts never depend on the machine being awake: every count catches up on the 6:00 AM boundaries it
 missed the next time it is read.
+
+
+## 🔌 Endpoints
+
+Every endpoint lives on **your own tracker's address**. Wherever this README says
+`https://<your-tracker-host>`, use the address your copy runs at: your custom domain, or
+`https://<your-app>.fly.dev`. Nothing points at anyone else's server.
+
+You never have to build these by hand:
+- **🔌 Endpoints** (admin, in the gear menu) lists every machine endpoint with this site's real address
+  and a copy button. It also shows whether Slack and MCP are set up, without revealing any secrets.
+- When an admin creates a key in **🔑 API Tokens**, the box that shows the new key also gives you:
+  - the `curl` command for the reset API;
+  - the **Slack Request URL** with the key already in it;
+  - the **MCP URL and header** for your gateway.
+
+| Use | Method and path | Auth |
+|---|---|---|
+| Reset from a script or alert | `POST /api/v1/reset` | `X-API-Key` header |
+| Status | `GET /api/v1/status` | `X-API-Key` header |
+| Recent incidents | `GET /api/v1/history?limit=10` | `X-API-Key` header |
+| Slack slash command | `POST /api/v1/slack?key=dsli_...` | Key in the URL + Slack signature |
+| MCP server | `POST /api/v1/mcp` | `X-API-Key` or `Authorization: Bearer` |
+
+To point Slack or an MCP gateway at a different address (e.g. after adding a domain), paste the new
+address into the Slack command's Request URL or the gateway's server URL. The key stays the same.
+
+## 🗄️ Database and backups
+
+Everything lives in one SQLite file. Admins manage it from **🗄️ Database** in the gear menu.
+
+**What the screen shows**
+- Where the file is, and whether that location is the default, chosen in the app, or fixed by
+  `DATABASE_PATH`.
+- Size, last write, SQLite version, journal mode, and row counts for every table.
+
+**Backups**
+- **Automatic:** every `BACKUP_EVERY_HOURS` (default 24). The newest `BACKUP_KEEP` (default 14) are kept.
+  The check runs hourly, so a backup that was due while the machine was asleep happens when it wakes.
+- **Back up now** makes a manual backup at any time.
+- **⬇** downloads any backup as a `.db` file.
+- **Safety backups:** taken automatically before every restore or switch.
+- Manual and safety backups stay until you delete them (**✕**).
+- Backups are consistent snapshots (`VACUUM INTO`), so they're safe to take while the tracker is in use.
+
+**Restore**
+- **↩** restores a saved backup. **Restore from a file** restores a `.db` you downloaded earlier.
+- The file is checked before anything changes: it must be a SQLite database, pass an integrity check,
+  contain the tracker's tables, and have at least one admin.
+- A safety backup of the current data is taken first, and older backups are upgraded automatically.
+- Restoring asks for your password and reloads the page. Everything goes back to that point in time:
+  trackers, history, users and settings.
+
+**Changing where the database lives**
+- Type a file path on the server, then choose:
+  - **Move the current data to this new file:** copies everything there and uses it from now on. The old
+    file is left in place.
+  - **Use the tracker database already there:** switches to an existing tracker database. A safety backup
+    of the current one is taken first.
+- The choice is saved in `CONFIG_DIR/database.json` and survives restarts.
+- If `DATABASE_PATH` is set, the location is fixed and can only be changed there.
+- On Fly, only the volume (`/app/data`) survives a deploy. The screen warns you if you pick anything else.
+
+From the command line, a backup is just a file copy of a snapshot:
+
+```bash
+flyctl ssh sftp get /app/data/backups/<backup-file>.db ./ -a <your-app>
+```
 
 ---
 
@@ -235,6 +311,19 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | `POST` | `/api/admin/reset-to-midnight-action` | Reset permission; sets the last reset to 12:00 AM today |
 | `POST` | `/api/admin/reset-global-counter` | Admin; count 0 and last reset cleared (no history entry) |
 | `DELETE` | `/api/security-events` | Admin; clears the ticker events |
+| `GET` | `/api/admin/integrations` | Admin; whether Slack and MCP are set up (no secrets) |
+
+### Database (admin)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/api/admin/database` | | Location, size, SQLite details, table row counts, backup settings and list |
+| `POST` | `/api/admin/database/backups` | | Make a manual backup |
+| `GET` | `/api/admin/database/backups/:name` | | Download a backup |
+| `DELETE` | `/api/admin/database/backups/:name` | | Delete a backup |
+| `POST` | `/api/admin/database/restore` | `{backup, password}` | Restore a saved backup |
+| `POST` | `/api/admin/database/restore-upload` | Raw `.db` file (`application/octet-stream`); `X-Confirm-Password` header | Restore an uploaded file |
+| `POST` | `/api/admin/database/location` | `{path, mode: "move" \| "open", password}` | Move the data to a new file, or switch to an existing tracker database |
 
 ---
 

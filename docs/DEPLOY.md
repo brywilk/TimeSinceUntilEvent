@@ -16,14 +16,14 @@ Edit `fly.toml`:
 
 ```toml
 app = "your-app-name"      # must be unique on Fly
-primary_region = "iad"     # `flyctl platform regions` lists the choices
+primary_region = "<region>"   # a region code near you; `flyctl platform regions` lists them
 ```
 
 Create the app and its storage:
 
 ```bash
 flyctl apps create your-app-name
-flyctl volumes create incidents_data --region iad --size 1 -a your-app-name
+flyctl volumes create incidents_data --region <region> --size 1 -a your-app-name
 ```
 
 ## 3. Set secrets
@@ -46,6 +46,7 @@ Uncomment and edit the lines in the `[env]` section of `fly.toml`:
   FOOTER_TEXT = "Powered by Example Security Team"
   LOGIN_COUNTRIES = "US"                           # who may sign in; leave out to allow anywhere
   TRACKER_URL = "https://tracker.example.com"      # your domain, for the wake-up workflow
+  TRACKER_TIMEZONE = "America/Chicago"             # days tick over at 6:00 AM here
 ```
 
 All settings are listed under **Configuration** in the [README](../README.md).
@@ -98,7 +99,7 @@ These settings are already in the repo:
 
 - **`fly.toml`:** `auto_stop_machines = "suspend"` lets Fly suspend the machine when idle and resume it
   in a few hundred milliseconds on the next request.
-- **Weekdays (Eastern):** the server pings itself once a minute, so it never goes idle.
+- **Weekdays** (in `TRACKER_TIMEZONE`): the server pings itself once a minute, so it never goes idle.
 - **Weekends:** it may be suspended when nobody is using it.
 - **`.github/workflows/wake.yml`:** pings the site at the start of the week, before 6:00 AM on weekdays,
   and just after 6:00 AM daily. It reads the address from `fly.toml` and does nothing while the app name
@@ -114,13 +115,21 @@ under **Actions** if pings stop.
 
 ## Backups
 
-The database is the single file `/app/data/incidents.db` on the volume. Two ways to protect it:
+**Built in:** the tracker backs itself up every 24 hours into `/app/data/backups` on the volume.
+Admins can also back up, download and restore from gear → 🗄️ Database. See
+**Database and backups** in the [README](../README.md).
+
+**Off the machine:** backups on the volume don't protect you if the volume is lost, so now and then
+download one from the Database screen, or:
 
 ```bash
-flyctl volumes list -a your-app-name                 # find the volume ID
-flyctl volumes snapshots list <volume-id>            # Fly takes daily snapshots
-flyctl ssh sftp get /app/data/incidents.db ./incidents-backup.db -a your-app-name
+flyctl ssh sftp get /app/data/backups/<backup-file>.db ./ -a your-app-name
+flyctl volumes list -a your-app-name                 # Fly also snapshots volumes daily:
+flyctl volumes snapshots list <volume-id>
 ```
+
+Keep `DATABASE_PATH` and `BACKUP_DIR` (if you set them) under `/app/data`; anything else is wiped on
+deploy.
 
 ## Troubleshooting
 

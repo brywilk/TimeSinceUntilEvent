@@ -7,14 +7,20 @@ import bcryptjs from 'bcryptjs';
 import cron from 'node-cron';
 import axios from 'axios';
 import crypto from 'crypto';
-import { mkdirSync } from 'fs';
+import { mkdirSync, unlinkSync, renameSync, copyFileSync, writeFileSync, statSync, existsSync } from 'fs';
+import { dirname as pathDirname, join as pathJoin } from 'path';
+import {
+  dbLocation, saveDbLocation, backupDir, backupEveryHours, backupKeep, persistenceWarning,
+  isBackupName, newBackupName, listBackups, pruneAutoBackups, isSqliteFile, checkDbPath, DEFAULT_DB_PATH
+} from './database.js';
 import { fetchSecurityEvents } from './security-feeds.js';
 import { ensureSchema, DEFAULT_THEME } from './init-db.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
-// Set timezone to Eastern
-process.env.TZ = 'America/New_York';
+// Days tick over at 6:00 AM in this time zone, and weekday/weekend uptime follows it too
+const TRACKER_TZ = process.env.TRACKER_TIMEZONE || 'America/New_York';
+process.env.TZ = TRACKER_TZ;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
@@ -24,12 +30,15 @@ const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret';
 
 let db;
 
-async function initDb() {
-  mkdirSync('./data', { recursive: true }); // git-ignored, so a fresh clone doesn't have it
+let dbPath;
+
+async function initDb(path = dbLocation().path) {
+  mkdirSync(pathDirname(path), { recursive: true }); // ./data is git-ignored, so a fresh clone doesn't have it
   db = await open({
-    filename: './data/incidents.db',
+    filename: path,
     driver: sqlite3.Database
   });
+  dbPath = path;
   db.configure('busyTimeout', 3000);
   await ensureSchema(db);
 
@@ -169,6 +178,15 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// While a restore or move swaps the database file, other API calls wait it out with a 503
+let dbMaintenance = false;
+app.use('/api', (req, res, next) => {
+  if (dbMaintenance && req.path !== '/health') {
+    return res.status(503).json({ error: 'Database maintenance in progress. Try again in a moment.' });
+  }
+  next();
+});
+
 // Serve static client files
 app.use(express.static(join(__dirname, '../client/dist')));
 
@@ -229,7 +247,7 @@ const SESSION_TTL = '30d';
 const signSession = (userId) => jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: SESSION_TTL });
 
 // Cheap endpoint for the keep-awake ping and uptime checks
-app.get('/api/health', (req, res) => res.json({ ok: true, awakeWindow: isWeekdayEastern() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, awakeWindow: isWeekdayLocal() }));
 
 const MIN_PASSWORD_LENGTH = 14;
 const passwordProblem = (pw) => {
@@ -549,7 +567,7 @@ app.post('/api/global-settings', async (req, res) => {
       tracker_subtitle,
       incident_type || 'Major Cyber Security Event',
       ticker_speed || 100,
-      timezone || 'America/New_York',
+      timezone || TRACKER_TZ,
       background_pulse_enabled !== undefined ? (background_pulse_enabled ? 1 : 0) : 1,
       incident_font_size || 2
     ];
@@ -1313,7 +1331,7 @@ async function recentIncidents(counterId, limit = 10) {
 }
 
 const easternTime = (iso) => iso
-  ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'
+  ? new Date(iso).toLocaleString('en-US', { timeZone: TRACKER_TZ, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
   : 'never';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -1427,7 +1445,7 @@ app.post('/api/v1/slack', slackBody, async (req, res) => {
       await ensureIncrements();
       const st = trackerStatus(await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]));
       const when = st.last_reset_time
-        ? new Date(st.last_reset_time).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'
+        ? new Date(st.last_reset_time).toLocaleString('en-US', { timeZone: TRACKER_TZ, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
         : 'never';
       const icon = st.days_since === 0 ? ':rotating_light:' : ':white_check_mark:';
       return slackReply(res, `${icon} *${st.tracker}: ${st.days_since} day${st.days_since === 1 ? '' : 's'}* since the last incident\n` +
@@ -1622,6 +1640,280 @@ app.post('/api/v1/mcp', async (req, res) => {
 // Stateless server: no server-initiated SSE stream and no sessions to delete
 app.all('/api/v1/mcp', (req, res) => res.set('Allow', 'POST').status(405).json({ error: 'Use POST' }));
 
+// What's set up for the machine endpoints, for the Endpoints section of the menu (admin only).
+// Reports only whether things are configured, never the secrets themselves.
+app.get('/api/admin/integrations', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  const slackUsers = String(process.env.SLACK_ALLOWED_USERS || '').split(',').map(x => x.trim()).filter(Boolean);
+  const keys = (await db.get('SELECT COUNT(*) AS n FROM api_tokens')).n;
+  res.json({
+    api_keys: keys,
+    slack: { signing_secret_set: !!process.env.SLACK_SIGNING_SECRET, allowed_users: slackUsers.length },
+    mcp: {
+      reset_allowed_users: mcpResetters().length,
+      user_header: process.env.MCP_USER_HEADER || 'X-User-Email',
+      protocol_versions: MCP_PROTOCOL_VERSIONS
+    },
+    reset_rate_limit_seconds: 60,
+    duplicate_window_minutes: DUPLICATE_WINDOW_MS / 60000
+  });
+});
+
+// ---- Database: settings info, backups, restore, location (admin only) ----
+
+const requireAdmin = (req, res) => {
+  if (!req.user?.isAdmin) { res.status(403).json({ error: 'Admin access required' }); return false; }
+  return true;
+};
+
+// Restoring or moving the database needs the admin's password again
+async function passwordConfirmed(req) {
+  const given = req.body?.password ?? req.headers['x-confirm-password'];
+  if (!given) return false;
+  const row = await db.get('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
+  return !!row && bcryptjs.compare(String(given), row.password_hash);
+}
+
+async function createBackup(kind) {
+  const dir = backupDir(dbPath);
+  mkdirSync(dir, { recursive: true });
+  const name = newBackupName(kind);
+  await db.run('VACUUM INTO ?', [pathJoin(dir, name)]); // consistent snapshot, safe while running
+  return listBackups(dir).find(b => b.name === name);
+}
+
+// Is this file a tracker database we can switch to? Checked read-only before anything changes.
+async function checkTrackerDb(file) {
+  if (!isSqliteFile(file)) return { error: "That file isn't a SQLite database" };
+  let other;
+  try {
+    other = await open({ filename: file, driver: sqlite3.Database, mode: sqlite3.OPEN_READONLY });
+    const ok = await other.get('PRAGMA quick_check');
+    if (Object.values(ok || {})[0] !== 'ok') return { error: 'The database file is damaged (integrity check failed)' };
+    const tables = (await other.all("SELECT name FROM sqlite_master WHERE type = 'table'")).map(t => t.name);
+    const missing = ['users', 'counters', 'global_settings'].filter(t => !tables.includes(t));
+    if (missing.length) return { error: `Not a tracker database (missing ${missing.join(', ')})` };
+    const admins = (await other.get('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1')).n;
+    if (!admins) return { error: 'That database has no admin account, so nobody could sign in to manage it' };
+    const counters = (await other.get('SELECT COUNT(*) AS n FROM counters')).n;
+    return { admins, counters };
+  } catch (err) {
+    return { error: `Couldn't read that database: ${err.message}` };
+  } finally {
+    await other?.close().catch(() => {});
+  }
+}
+
+// Close the current database, optionally replace files, and open `newPath` (running migrations).
+// If opening fails, `rollback` puts things back and the previous database is reopened.
+async function swapDatabase(newPath, { prepare, rollback } = {}) {
+  const oldPath = dbPath;
+  dbMaintenance = true;
+  try {
+    await db.close();
+    try {
+      if (prepare) await prepare();
+      await initDb(newPath);
+    } catch (err) {
+      if (rollback) await rollback().catch(() => {});
+      await initDb(oldPath);
+      throw err;
+    }
+    await loadSavedThreatLevel().catch(() => {});
+  } finally {
+    dbMaintenance = false;
+  }
+}
+
+const removeSidecars = (file) => {
+  for (const ext of ['-journal', '-wal', '-shm']) if (existsSync(file + ext)) unlinkSync(file + ext);
+};
+
+// Replace the live database's contents with `srcFile`; a pre-restore backup is taken first
+async function restoreFrom(srcFile) {
+  const check = await checkTrackerDb(srcFile);
+  if (check.error) return check;
+  const safety = await createBackup('pre-restore');
+  const safetyFile = pathJoin(backupDir(dbPath), safety.name);
+  const target = dbPath;
+  const putFile = (from) => {
+    copyFileSync(from, target + '.restoring');
+    removeSidecars(target);
+    renameSync(target + '.restoring', target);
+  };
+  await swapDatabase(target, { prepare: () => putFile(srcFile), rollback: () => putFile(safetyFile) });
+  return { ...check, safety_backup: safety.name };
+}
+
+async function autoBackupIfDue() {
+  const every = backupEveryHours();
+  if (!every || dbMaintenance || !db) return;
+  const dir = backupDir(dbPath);
+  const last = listBackups(dir).find(b => b.kind === 'auto');
+  if (last && Date.now() - Date.parse(last.created_at) < every * 3600 * 1000) return;
+  const b = await createBackup('auto');
+  pruneAutoBackups(dir, backupKeep());
+  console.log(`[BACKUP] Saved ${b.name} (${Math.round(b.size / 1024)} KB)`);
+}
+
+app.get('/api/admin/database', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const loc = dbLocation();
+    const st = statSync(dbPath);
+    const tables = [];
+    for (const { name } of await db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")) {
+      tables.push({ name, rows: (await db.get(`SELECT COUNT(*) AS n FROM "${name.replace(/"/g, '""')}"`)).n });
+    }
+    const pragma = async (p) => Object.values(await db.get(`PRAGMA ${p}`) || {})[0];
+    const dir = backupDir(dbPath);
+    res.json({
+      path: dbPath,
+      source: loc.source,                // default | settings | env
+      locked: loc.source === 'env',
+      default_path: DEFAULT_DB_PATH,
+      warning: persistenceWarning(dbPath),
+      size: st.size,
+      modified_at: st.mtime.toISOString(),
+      sqlite_version: (await db.get('SELECT sqlite_version() AS v')).v,
+      journal_mode: await pragma('journal_mode'),
+      page_size: await pragma('page_size'),
+      free_pages: await pragma('freelist_count'),
+      tables,
+      backups: {
+        dir,
+        every_hours: backupEveryHours(),
+        keep: backupKeep(),
+        dir_from_env: !!process.env.BACKUP_DIR,
+        warning: persistenceWarning(pathJoin(dir, 'x.db')),
+        list: listBackups(dir)
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/database/backups', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const b = await createBackup('manual');
+    await logAction(req.user.id, 'DB_BACKUP', `Backup ${b.name}`, getClientIp(req));
+    res.json(b);
+  } catch (err) {
+    res.status(500).json({ error: `Backup failed: ${err.message}` });
+  }
+});
+
+app.get('/api/admin/database/backups/:name', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  if (!isBackupName(req.params.name)) return res.status(400).json({ error: 'Unknown backup' });
+  const file = pathJoin(backupDir(dbPath), req.params.name);
+  if (!existsSync(file)) return res.status(404).json({ error: 'Backup not found' });
+  await logAction(req.user.id, 'DB_BACKUP_DOWNLOADED', req.params.name, getClientIp(req));
+  res.download(file, req.params.name);
+});
+
+app.delete('/api/admin/database/backups/:name', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  if (!isBackupName(req.params.name)) return res.status(400).json({ error: 'Unknown backup' });
+  const file = pathJoin(backupDir(dbPath), req.params.name);
+  if (!existsSync(file)) return res.status(404).json({ error: 'Backup not found' });
+  unlinkSync(file);
+  await logAction(req.user.id, 'DB_BACKUP_DELETED', req.params.name, getClientIp(req));
+  res.json({ success: true });
+});
+
+// Restore from a saved backup: {"backup": "<name>", "password": "..."}
+app.post('/api/admin/database/restore', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    if (!await passwordConfirmed(req)) return res.status(400).json({ error: 'Password is incorrect' });
+    if (!isBackupName(req.body?.backup)) return res.status(400).json({ error: 'Choose a backup' });
+    const file = pathJoin(backupDir(dbPath), req.body.backup);
+    if (!existsSync(file)) return res.status(404).json({ error: 'Backup not found' });
+    const userId = req.user.id, ip = getClientIp(req);
+    const result = await restoreFrom(file);
+    if (result.error) return res.status(400).json({ error: result.error });
+    await logAction(userId, 'DB_RESTORED', `From ${req.body.backup} (safety copy ${result.safety_backup})`, ip);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: `Restore failed: ${err.message}. The previous database is still in use.` });
+  }
+});
+
+// Restore from an uploaded .db file (raw body); password in the X-Confirm-Password header
+app.post('/api/admin/database/restore-upload',
+  express.raw({ type: 'application/octet-stream', limit: process.env.MAX_RESTORE_UPLOAD || '200mb' }),
+  async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    let tmp;
+    try {
+      if (!await passwordConfirmed(req)) return res.status(400).json({ error: 'Password is incorrect' });
+      if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose a database file to upload' });
+      const dir = backupDir(dbPath);
+      mkdirSync(dir, { recursive: true });
+      tmp = pathJoin(dir, `.upload-${crypto.randomBytes(6).toString('hex')}.db`);
+      writeFileSync(tmp, req.body);
+      const userId = req.user.id, ip = getClientIp(req);
+      const result = await restoreFrom(tmp);
+      if (result.error) return res.status(400).json({ error: result.error });
+      await logAction(userId, 'DB_RESTORED', `From an uploaded file (safety copy ${result.safety_backup})`, ip);
+      res.json({ success: true, ...result });
+    } catch (err) {
+      res.status(500).json({ error: `Restore failed: ${err.message}. The previous database is still in use.` });
+    } finally {
+      if (tmp && existsSync(tmp)) unlinkSync(tmp);
+    }
+  });
+
+// Change where the database lives.
+//   {"path": "...", "mode": "move", "password": "..."}  copy the current data to a new file and use it
+//   {"path": "...", "mode": "open", "password": "..."}  switch to a tracker database that's already there
+app.post('/api/admin/database/location', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    if (dbLocation().source === 'env') {
+      return res.status(409).json({ error: 'The location is set by the DATABASE_PATH environment variable. Change it there.' });
+    }
+    if (!await passwordConfirmed(req)) return res.status(400).json({ error: 'Password is incorrect' });
+    const { mode } = req.body || {};
+    const chk = checkDbPath(req.body?.path);
+    if (chk.error) return res.status(400).json({ error: chk.error });
+    if (chk.path === dbPath) return res.status(400).json({ error: "That's the database already in use" });
+    const userId = req.user.id, ip = getClientIp(req), from = dbPath;
+
+    if (mode === 'move') {
+      if (chk.exists) return res.status(409).json({ error: 'A file already exists there. Pick a new file name, or choose "use the database already there".' });
+      await db.run('VACUUM INTO ?', [chk.path]);
+      try {
+        await swapDatabase(chk.path);
+      } catch (err) {
+        unlinkSync(chk.path);
+        throw err;
+      }
+      saveDbLocation(chk.path);
+      await logAction(userId, 'DB_MOVED', `${from} → ${chk.path} (old file left in place)`, ip);
+      return res.json({ success: true, path: chk.path, old_path: from, warning: persistenceWarning(chk.path) });
+    }
+
+    if (mode === 'open') {
+      if (!chk.exists) return res.status(404).json({ error: 'No file there yet. To put the current data there, choose "move".' });
+      const check = await checkTrackerDb(chk.path);
+      if (check.error) return res.status(400).json({ error: check.error });
+      const safety = await createBackup('pre-move');
+      await swapDatabase(chk.path);
+      saveDbLocation(chk.path);
+      await logAction(userId, 'DB_SWITCHED', `${from} → ${chk.path} (safety copy ${safety.name})`, ip);
+      return res.json({ success: true, path: chk.path, old_path: from, safety_backup: safety.name, warning: persistenceWarning(chk.path) });
+    }
+
+    res.status(400).json({ error: 'mode must be "move" or "open"' });
+  } catch (err) {
+    res.status(500).json({ error: `Couldn't change the database: ${err.message}. The previous database is still in use.` });
+  }
+});
+
 // SANS ISC Infocon threat level, cached so we poll ISC at most every 15 minutes
 const ISC_LEVELS = ['green', 'yellow', 'orange', 'red'];
 // ISC can take several seconds to answer, so the level is refreshed in the background, the last
@@ -1788,9 +2080,13 @@ app.post('/api/admin/reset-to-midnight-action', async (req, res) => {
 
 // Scheduled jobs
 function setupScheduledJobs() {
-  // Count up at 6:00 AM Eastern; catch-up also runs hourly in case the machine was asleep at 6
-  cron.schedule('0 6 * * *', () => applyDailyIncrements(), { timezone: 'America/New_York' });
-  cron.schedule('5 * * * *', () => applyDailyIncrements(), { timezone: 'America/New_York' });
+  // Automatic backups: checked hourly (and at startup), so a backup still happens after standby
+  cron.schedule('17 * * * *', () => autoBackupIfDue().catch(err => console.error('[BACKUP] Failed:', err.message)));
+  autoBackupIfDue().catch(err => console.error('[BACKUP] Failed:', err.message));
+
+  // Count up at 6:00 AM tracker time; catch-up also runs hourly in case the machine was asleep at 6
+  cron.schedule('0 6 * * *', () => applyDailyIncrements(), { timezone: TRACKER_TZ });
+  cron.schedule('5 * * * *', () => applyDailyIncrements(), { timezone: TRACKER_TZ });
 
   // Fetch security events (every hour)
   cron.schedule('0 * * * *', async () => {
@@ -1803,11 +2099,11 @@ function setupScheduledJobs() {
   startKeepAwake();
 }
 
-// Standby only on weekends. Fly stops an idle machine, so on weekdays (Eastern time) the server
+// Standby only on weekends. Fly stops an idle machine, so on weekdays (tracker time zone) the server
 // pings its own public address once a minute; that counts as traffic and keeps it running.
 // On Saturday and Sunday the pings stop and Fly can put it to sleep until someone visits.
-function isWeekdayEastern(now = new Date()) {
-  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(now);
+function isWeekdayLocal(now = new Date()) {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: TRACKER_TZ, weekday: 'short' }).format(now);
   return day !== 'Sat' && day !== 'Sun';
 }
 
@@ -1817,7 +2113,7 @@ function startKeepAwake() {
   const url = `https://${app}.fly.dev/api/health`;
   let lastState = null;
   const tick = async () => {
-    const awake = isWeekdayEastern();
+    const awake = isWeekdayLocal();
     if (awake !== lastState) {
       console.log(awake ? '[KEEP-AWAKE] Weekday: staying online' : '[KEEP-AWAKE] Weekend: standby allowed when idle');
       lastState = awake;
@@ -1857,7 +2153,7 @@ async function performReset(counter, userId, reason) {
 const toSqliteUtc = (date) => date.toISOString().replace('T', ' ').slice(0, 19);
 const fromSqliteUtc = (raw) => new Date(/[zZ]$/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
 
-// Number of 6:00 AM boundaries (server TZ = America/New_York) in (since, now]
+// Number of 6:00 AM boundaries (server TZ = TRACKER_TZ) in (since, now]
 function sixAmBoundariesBetween(since, now) {
   const next = new Date(since);
   next.setHours(6, 0, 0, 0);

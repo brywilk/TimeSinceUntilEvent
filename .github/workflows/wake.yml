@@ -2,21 +2,23 @@ name: Wake-up pings
 
 # The Fly machine may only sleep on weekends; on weekdays the server keeps itself awake.
 # A sleeping machine can't wake itself, so these pings bring it back:
-#   - Monday 12:00 AM Eastern, to start the always-on work week
-#   - Weekdays 5:50 AM Eastern, a backup in case anything stopped it overnight
-#   - Daily just after 6:00 AM Eastern, so the day count ticks over promptly
-# Each is listed for both EST (UTC-5) and EDT (UTC-4); an extra ping is harmless.
+#   - Monday 12:00 AM, to start the always-on work week
+#   - Weekdays 5:50 AM, a backup in case anything stopped it overnight
+#   - Daily just after 6:00 AM, so the day count ticks over promptly
+# The times below are for the default TRACKER_TIMEZONE (America/New_York), listed for both
+# UTC-5 and UTC-4 so daylight saving is covered; an extra ping is harmless. If you set another
+# TRACKER_TIMEZONE, shift the cron lines by its UTC offset.
 #
 # The address comes from TRACKER_URL in fly.toml, or the app's https://<app>.fly.dev address.
 # If fly.toml still has the placeholder app name, the job does nothing.
 on:
   schedule:
-    - cron: '0 5 * * 1'      # Mon 12:00 AM EST
-    - cron: '0 4 * * 1'      # Mon 12:00 AM EDT
-    - cron: '50 10 * * 1-5'  # Weekdays 5:50 AM EST
-    - cron: '50 9 * * 1-5'   # Weekdays 5:50 AM EDT
-    - cron: '2 11 * * *'     # Daily 6:02 AM EST
-    - cron: '2 10 * * *'     # Daily 6:02 AM EDT
+    - cron: '0 5 * * 1'      # Mon 12:00 AM (UTC-5)
+    - cron: '0 4 * * 1'      # Mon 12:00 AM (UTC-4)
+    - cron: '50 10 * * 1-5'  # Weekdays 5:50 AM (UTC-5)
+    - cron: '50 9 * * 1-5'   # Weekdays 5:50 AM (UTC-4)
+    - cron: '2 11 * * *'     # Daily 6:02 AM (UTC-5)
+    - cron: '2 10 * * *'     # Daily 6:02 AM (UTC-4)
   workflow_dispatch:
 
 jobs:
