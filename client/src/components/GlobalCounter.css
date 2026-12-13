@@ -388,3 +388,18 @@
   .stat-tile { padding: 9px 16px; }
   .global-counter { padding-bottom: 20px; }
 }
+
+/* A tracker an admin has turned off */
+.tracker-off-reason { margin-top: 14px; font-size: 0.55em; letter-spacing: 1px; opacity: 0.75; }
+.global-section:has(.admin-off-banner) { flex-wrap: wrap; }
+.admin-off-banner {
+  flex-basis: 100%;
+  max-width: 640px;
+  box-sizing: border-box;
+  margin: 0 auto 12px;
+  padding: 8px 12px;
+  font-size: 0.8em;
+  text-align: center;
+  border: 1px dashed var(--danger-color);
+  color: var(--danger-color);
+}

@@ -35,7 +35,8 @@ export default function GlobalCounter({
   source = '/api/global-counter',
   incidentType,
   incidentFontSize,
-  timezone
+  timezone,
+  onData
 }) {
   const [counter, setCounter] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +56,7 @@ export default function GlobalCounter({
 
   useEffect(() => {
     const loadCounter = () => axios.get(source)
-      .then(res => setCounter(res.data))
+      .then(res => { setCounter(res.data); onData?.(res.data); })
       .catch(err => console.error('Failed to load counter:', err))
       .finally(() => setLoading(false));
     loadCounter();

@@ -56,6 +56,15 @@ async function initDb(path = dbLocation().path) {
     { table: 'reset_history', column: 'prev_state', definition: 'TEXT' },
     { table: 'users', column: 'can_edit_settings', definition: 'BOOLEAN DEFAULT 0' },
     { table: 'users', column: 'password_changed_at', definition: 'TEXT' },
+    { table: 'users', column: 'scope_counter_id', definition: 'INTEGER' },
+    { table: 'counter_users', column: 'role', definition: "TEXT DEFAULT 'member'" },
+    { table: 'global_settings', column: 'max_trackers_per_user', definition: 'INTEGER DEFAULT 3' },
+    { table: 'global_settings', column: 'trackers_enabled', definition: 'BOOLEAN DEFAULT 1' },
+    { table: 'counters', column: 'disabled', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'global_settings', column: 'header_effect', definition: "TEXT DEFAULT 'lightning'" },
+    { table: 'global_settings', column: 'header_effect_level', definition: "TEXT DEFAULT 'normal'" },
+    { table: 'counters', column: 'header_effect', definition: "TEXT DEFAULT 'lightning'" },
+    { table: 'counters', column: 'header_effect_level', definition: "TEXT DEFAULT 'normal'" },
     { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
     { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
     { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
@@ -209,13 +218,25 @@ const logAction = async (userId, action, details, ipAddress) => {
   }
 };
 
-const toSessionUser = (row) => ({
-  id: row.id,
-  username: row.username,
-  isAdmin: !!row.is_admin,
-  canReset: !!row.is_admin || !!row.can_reset,
-  canEditSettings: !!row.is_admin || !!row.can_edit_settings
-});
+// An account with scope_counter_id belongs to that one tracker only: it never gets main-tracker or
+// site-wide rights, whatever its other flags say. memberships = { [counterId]: 'member' | 'manager' }.
+const toSessionUser = (row, memberships = {}) => {
+  const scoped = !!row.scope_counter_id;
+  return {
+    id: row.id,
+    username: row.username,
+    isAdmin: !scoped && !!row.is_admin,
+    canReset: !scoped && (!!row.is_admin || !!row.can_reset),
+    canEditSettings: !scoped && (!!row.is_admin || !!row.can_edit_settings),
+    scopeCounterId: row.scope_counter_id || null,
+    memberships
+  };
+};
+
+async function loadSessionUser(row) {
+  const rows = await db.all('SELECT counter_id, role FROM counter_users WHERE user_id = ?', [row.id]);
+  return toSessionUser(row, Object.fromEntries(rows.map(r => [r.counter_id, r.role === 'manager' ? 'manager' : 'member'])));
+}
 
 // Permissions are re-read from the DB on every request so demotions/deletions take effect immediately
 const authenticateToken = async (req, res, next) => {
@@ -236,7 +257,7 @@ const authenticateToken = async (req, res, next) => {
   if (row.password_changed_at && payload.iat < Math.floor(fromSqliteUtc(row.password_changed_at).getTime() / 1000)) {
     return res.status(401).json({ error: 'Session expired' });
   }
-  req.user = toSessionUser(row);
+  req.user = await loadSessionUser(row);
   next();
 };
 
@@ -284,9 +305,9 @@ app.post('/api/me/password', async (req, res) => {
   }
 });
 
-app.get('/api/me', (req, res) => {
+app.get('/api/me', async (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not logged in' });
-  res.json({ ...req.user, token: signSession(req.user.id) });
+  res.json({ ...req.user, ...await trackerAllowance(req.user), token: signSession(req.user.id) });
 });
 
 const isSafeUrl = (url) => !url || /^https?:\/\//i.test(url);
@@ -296,19 +317,18 @@ const canManageFeeds = async (user, counterId) => {
   const counter = await db.get('SELECT * FROM counters WHERE id = ?', [counterId]);
   if (!counter) return false;
   if (counter.is_global) return user.canEditSettings;
-  if (user.isAdmin || counter.user_id === user.id) return true;
-  const link = await db.get(
-    'SELECT can_manage_feeds FROM counter_users WHERE counter_id = ? AND user_id = ?',
-    [counterId, user.id]
-  );
-  return !!link?.can_manage_feeds;
+  return canEditTracker(user, counter);
 };
 
 // Helper to check if IP is from USA
 // Site details that come from the environment rather than the database
-const siteConfig = () => ({
-  footer_text: process.env.FOOTER_TEXT || '',
-  default_theme: DEFAULT_THEME
+// The footer text and the source-code link are only shown to admins, so they aren't sent to anyone else
+const siteConfig = (user) => ({
+  default_theme: DEFAULT_THEME,
+  ...(user?.isAdmin ? {
+    footer_text: process.env.FOOTER_TEXT || '',
+    source_url: /^https:\/\//i.test(process.env.SOURCE_URL || '') ? process.env.SOURCE_URL : ''
+  } : {})
 });
 
 // Optional sign-in restriction by country: LOGIN_COUNTRIES=US or US,CA (ISO codes). Unset = anywhere.
@@ -356,7 +376,7 @@ app.post('/api/login', async (req, res) => {
 
     const token = signSession(user.id);
     await logAction(user.id, 'LOGIN_SUCCESS', `Logged in from ${clientIp}`, clientIp);
-    res.json({ token, user: toSessionUser(user), ip: clientIp });
+    res.json({ token, user: await loadSessionUser(user), ip: clientIp });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -496,7 +516,7 @@ app.post('/api/my-theme', async (req, res) => {
 app.get('/api/global-settings', async (req, res) => {
   try {
     const settings = await db.get('SELECT * FROM global_settings WHERE id = 1');
-    res.json(settings ? { ...settings, links: globalLinks(settings), ...siteConfig() } : siteConfig());
+    res.json(settings ? { ...settings, links: globalLinks(settings), ...siteConfig(req.user) } : siteConfig(req.user));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -605,6 +625,17 @@ app.post('/api/global-settings', async (req, res) => {
   }
 });
 
+// Main tracker's title-bar effect: same permission as the rest of its settings
+app.put('/api/header-effect', async (req, res) => {
+  if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
+  const { effect, level = 'normal' } = req.body || {};
+  const problem = effect === undefined ? 'Pick an effect' : effectProblem(effect, level);
+  if (problem) return res.status(400).json({ error: problem });
+  await db.run('UPDATE global_settings SET header_effect = ?, header_effect_level = ? WHERE id = 1', [effect, level]);
+  await logAction(req.user.id, 'HEADER_EFFECT_CHANGED', `${effect} (${level})`, getClientIp(req));
+  res.json({ success: true, effect, level });
+});
+
 // Counter endpoints
 app.get('/api/global-counter', async (req, res) => {
   try {
@@ -616,7 +647,6 @@ app.get('/api/global-counter', async (req, res) => {
   }
 });
 
-const MAX_TRACKERS_PER_USER = 10;
 const MAX_TRACKER_LINKS = 3;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
@@ -635,6 +665,15 @@ const parseLinks = (raw) => {
   try { return JSON.parse(raw || '[]'); } catch { return []; }
 };
 
+// Title-bar animations (drawn in the browser; see client/src/components/HeaderEffects.jsx)
+const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora', 'blood', 'slime', 'haunted', 'arcade',
+  'synthwave', 'warp', 'glitch', 'binary', 'radar', 'network', 'firewall', 'fireflies', 'bubbles', 'sakura',
+  'leaves', 'confetti', 'fireworks', 'mood', 'none'];
+const EFFECT_LEVELS = ['low', 'normal', 'high'];
+const effectProblem = (effect, level) =>
+  (effect !== undefined && !HEADER_EFFECTS.includes(effect)) ? 'Unknown header effect'
+  : (level !== undefined && !EFFECT_LEVELS.includes(level)) ? 'Strength must be low, normal or high' : null;
+
 // Public-facing shape of a tracker; owner-only fields added when `full`
 async function trackerView(counter, full = false) {
   const theme = counter.theme_name
@@ -651,24 +690,86 @@ async function trackerView(counter, full = false) {
     longest_streak: counter.longest_streak || 0,
     longest_streak_ended: counter.longest_streak_ended,
     links: parseLinks(counter.links),
+    header_effect: counter.header_effect || 'lightning',
+    header_effect_level: counter.header_effect_level || 'normal',
     theme
   };
+  const off = await trackerOff(counter);
+  if (off) Object.assign(view, { disabled: true, disabled_reason: off });
   if (full) Object.assign(view, { is_public: !!counter.is_public, theme_name: counter.theme_name, created_at: counter.created_at });
   return view;
 }
 
-const canEditTracker = (user, counter) =>
-  !!user && !counter.is_global && (user.isAdmin || counter.user_id === user.id);
+// Your role on a (non-main) tracker: admin, owner, manager, member, or null
+const trackerRole = (user, counter) => {
+  if (!user || !counter || counter.is_global) return null;
+  if (user.isAdmin) return 'admin';
+  if (counter.user_id === user.id) return 'owner';
+  return user.memberships?.[counter.id] || null;
+};
+// Admins, the owner and managers edit a tracker and manage its people and keys; members only view and reset
+const canEditTracker = (user, counter) => ['admin', 'owner', 'manager'].includes(trackerRole(user, counter));
+const canViewTracker = (user, counter) => !!counter && (counter.is_global || !!counter.is_public || !!trackerRole(user, counter));
+const canDeleteTracker = (user, counter) => ['admin', 'owner'].includes(trackerRole(user, counter));
+
+// Admins can switch off one tracker, or every tracker except the main one. Nothing is deleted:
+// an off tracker's page says so, and it can't be reset, edited or used by its API keys.
+async function trackersEnabled() {
+  const row = await db.get('SELECT trackers_enabled AS on_ FROM global_settings WHERE id = 1');
+  return row?.on_ !== 0;
+}
+async function trackerOff(counter) {
+  if (!counter || counter.is_global) return null;
+  if (counter.disabled) return 'This tracker has been turned off by an admin';
+  if (!await trackersEnabled()) return 'Trackers are turned off on this site';
+  return null;
+}
+// For changes: admins can still edit an off tracker, everyone else gets told it's off
+async function offForChanges(user, counter, res) {
+  const off = await trackerOff(counter);
+  if (off && !user?.isAdmin) { res.status(403).json({ error: off }); return true; }
+  return false;
+}
+// What a visitor sees of an off tracker
+const offView = (counter, reason) => ({ id: counter.id, slug: counter.slug, name: counter.name, disabled: true, disabled_reason: reason });
+
+const DEFAULT_MAX_TRACKERS = 3;
+const MAX_PEOPLE_PER_TRACKER = 25;
+async function maxTrackersPerUser() {
+  const row = await db.get('SELECT max_trackers_per_user AS n FROM global_settings WHERE id = 1');
+  return Number.isInteger(row?.n) ? row.n : DEFAULT_MAX_TRACKERS;
+}
+// Whether this person may create another tracker. Tracker-only accounts never can, so it can't spiral.
+async function trackerAllowance(user) {
+  const { count } = await db.get('SELECT COUNT(*) AS count FROM counters WHERE user_id = ? AND is_global = 0', [user.id]);
+  const limit = await maxTrackersPerUser();
+  if (user.scopeCounterId) return { trackerCount: count, trackerLimit: 0, canCreateTrackers: false, createBlockedReason: 'Accounts that belong to one tracker can\'t create trackers' };
+  if (user.isAdmin) return { trackerCount: count, trackerLimit: null, canCreateTrackers: true };
+  if (!await trackersEnabled()) return { trackerCount: count, trackerLimit: limit, canCreateTrackers: false, createBlockedReason: 'Trackers are turned off on this site' };
+  return {
+    trackerCount: count,
+    trackerLimit: limit,
+    canCreateTrackers: count < limit,
+    createBlockedReason: count < limit ? null : `Limit of ${limit} tracker${limit === 1 ? '' : 's'} reached`
+  };
+}
 
 app.get('/api/my-counters', async (req, res) => {
   try {
     await ensureIncrements();
     if (!req.user) return res.json([]);
     const counters = await db.all(
-      'SELECT * FROM counters WHERE user_id = ? AND is_global = 0 ORDER BY created_at DESC',
-      [req.user.id]
+      `SELECT c.* FROM counters c
+       WHERE c.is_global = 0 AND (c.user_id = ? OR c.id IN (SELECT counter_id FROM counter_users WHERE user_id = ?))
+       ORDER BY (c.user_id = ?) DESC, c.created_at DESC`,
+      [req.user.id, req.user.id, req.user.id]
     );
-    res.json(await Promise.all(counters.map(c => trackerView(c, true))));
+    res.json(await Promise.all(counters.map(async c => ({
+      ...await trackerView(c, true),
+      role: trackerRole(req.user, c),
+      can_edit: canEditTracker(req.user, c),
+      can_delete: canDeleteTracker(req.user, c)
+    }))));
   } catch (err) {
     res.status(500).json({ error: 'Failed to load trackers' });
   }
@@ -681,12 +782,8 @@ app.post('/api/counters', async (req, res) => {
     const name = String(req.body.name || '').trim().slice(0, 80);
     if (!name) return res.status(400).json({ error: 'Tracker name required' });
 
-    if (!req.user.isAdmin) {
-      const { count } = await db.get('SELECT COUNT(*) AS count FROM counters WHERE user_id = ? AND is_global = 0', [req.user.id]);
-      if (count >= MAX_TRACKERS_PER_USER) {
-        return res.status(400).json({ error: `Limit of ${MAX_TRACKERS_PER_USER} trackers reached` });
-      }
-    }
+    const allowance = await trackerAllowance(req.user);
+    if (!allowance.canCreateTrackers) return res.status(403).json({ error: allowance.createBlockedReason });
 
     const slug = await uniqueSlug(slugify(name));
     const result = await db.run(
@@ -697,7 +794,7 @@ app.post('/api/counters', async (req, res) => {
     );
     await logAction(req.user.id, 'TRACKER_CREATED', `${name} (/t/${slug})`, getClientIp(req));
     const counter = await db.get('SELECT * FROM counters WHERE id = ?', [result.lastID]);
-    res.json(await trackerView(counter, true));
+    res.json({ ...await trackerView(counter, true), role: 'owner', can_edit: true, can_delete: true });
   } catch (err) {
     res.status(500).json({ error: 'Failed to create tracker' });
   }
@@ -708,9 +805,14 @@ app.put('/api/counter/:id', async (req, res) => {
     const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
     if (!counter) return res.status(404).json({ error: 'Tracker not found' });
     if (!canEditTracker(req.user, counter)) return res.status(403).json({ error: 'Not your tracker' });
+    if (await offForChanges(req.user, counter, res)) return;
 
     const updates = {};
-    const { name, subtitle, incident_type, theme_name, links, is_public, slug } = req.body;
+    const { name, subtitle, incident_type, theme_name, links, is_public, slug, header_effect, header_effect_level } = req.body;
+    const fxProblem = effectProblem(header_effect, header_effect_level);
+    if (fxProblem) return res.status(400).json({ error: fxProblem });
+    if (header_effect !== undefined) updates.header_effect = header_effect;
+    if (header_effect_level !== undefined) updates.header_effect_level = header_effect_level;
     if (name !== undefined) {
       if (!String(name).trim()) return res.status(400).json({ error: 'Tracker name required' });
       updates.name = String(name).trim().slice(0, 80);
@@ -762,9 +864,11 @@ app.get('/api/t/:slug', async (req, res) => {
   try {
     await ensureIncrements();
     const counter = await db.get('SELECT * FROM counters WHERE slug = ? AND is_global = 0', [req.params.slug]);
-    if (!counter || (!counter.is_public && !canEditTracker(req.user, counter))) {
+    if (!counter || !canViewTracker(req.user, counter)) {
       return res.status(404).json({ error: 'Tracker not found' });
     }
+    const off = await trackerOff(counter);
+    if (off && !req.user?.isAdmin) return res.json(offView(counter, off));
     res.json(await trackerView(counter, canEditTracker(req.user, counter)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to load tracker' });
@@ -775,9 +879,11 @@ app.get('/api/counter/:id', async (req, res) => {
   try {
     await ensureIncrements();
     const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
-    if (!counter || (!counter.is_global && !counter.is_public && !canEditTracker(req.user, counter))) {
+    if (!counter || !canViewTracker(req.user, counter)) {
       return res.status(404).json({ error: 'Tracker not found' });
     }
+    const off = await trackerOff(counter);
+    if (off && !req.user?.isAdmin) return res.json(offView(counter, off));
     res.json(counter.is_global ? counter : await trackerView(counter, canEditTracker(req.user, counter)));
   } catch (err) {
     res.status(500).json({ error: 'Failed to load tracker' });
@@ -824,6 +930,8 @@ app.post('/api/counter/:id/reset', async (req, res) => {
       return res.status(404).json({ error: 'Counter not found' });
     }
 
+    const off = await trackerOff(counter);
+    if (off) return res.status(403).json({ error: off });
     if (!await canResetCounter(req.user, counter)) {
       return res.status(403).json({ error: 'Not authorized to reset this counter' });
     }
@@ -850,13 +958,20 @@ app.delete('/api/counter/:id', async (req, res) => {
     }
 
     // Check permissions
-    if (!req.user || (!req.user.isAdmin && counter.user_id !== req.user.id)) {
-      return res.status(403).json({ error: 'Not authorized to delete this counter' });
+    if (!canDeleteTracker(req.user, counter)) {
+      return res.status(403).json({ error: 'Only the owner or an admin can delete this tracker' });
     }
 
     // SQLite doesn't enforce the foreign keys here, so clean up dependents explicitly
     for (const table of ['api_tokens', 'counter_feeds', 'reset_history', 'counter_users']) {
       await db.run(`DELETE FROM ${table} WHERE counter_id = ?`, [counter.id]).catch(() => {});
+    }
+    // Accounts that only existed for this tracker go with it
+    const scopedUsers = await db.all('SELECT id FROM users WHERE scope_counter_id = ?', [counter.id]);
+    for (const u of scopedUsers) {
+      await db.run('DELETE FROM api_tokens WHERE user_id = ?', [u.id]);
+      await db.run('DELETE FROM counter_users WHERE user_id = ?', [u.id]);
+      await db.run('DELETE FROM users WHERE id = ?', [u.id]);
     }
     await db.run('DELETE FROM counters WHERE id = ?', [counter.id]);
     await logAction(req.user.id, 'TRACKER_DELETED', counter.name, getClientIp(req));
@@ -882,7 +997,7 @@ app.get('/api/security-events', async (req, res) => {
 app.get('/api/counter/:id/history', async (req, res) => {
   try {
     const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
-    if (!counter || (!counter.is_global && !counter.is_public && !canEditTracker(req.user, counter))) {
+    if (!counter || !canViewTracker(req.user, counter)) {
       return res.status(404).json({ error: 'Counter not found' });
     }
 
@@ -954,6 +1069,7 @@ app.post('/api/counter/:id/streak/clear', async (req, res) => {
     if (!counter) return res.status(404).json({ error: 'Counter not found' });
     const allowed = req.user && (counter.is_global ? req.user.isAdmin : canEditTracker(req.user, counter));
     if (!allowed) return res.status(403).json({ error: 'Admin access required' });
+    if (await offForChanges(req.user, counter, res)) return;
     await db.run('UPDATE counters SET longest_streak = 0, longest_streak_ended = NULL WHERE id = ?', [counter.id]);
     await logAction(req.user.id, 'STREAK_CLEARED', counter.name, getClientIp(req));
     res.json({ success: true });
@@ -969,7 +1085,15 @@ app.get('/api/users', async (req, res) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const users = await db.all('SELECT id, username, is_admin, can_reset, can_edit_settings, created_at FROM users ORDER BY created_at DESC');
+    const users = await db.all(
+      `SELECT u.id, u.username, u.is_admin, u.can_reset, u.can_edit_settings, u.created_at, u.scope_counter_id,
+              c.name AS scope_tracker, cu.role AS scope_role,
+              (SELECT COUNT(*) FROM counters o WHERE o.user_id = u.id AND o.is_global = 0) AS tracker_count
+       FROM users u
+       LEFT JOIN counters c ON c.id = u.scope_counter_id
+       LEFT JOIN counter_users cu ON cu.user_id = u.id AND cu.counter_id = u.scope_counter_id
+       ORDER BY u.created_at DESC`
+    );
     res.json(users);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -982,7 +1106,7 @@ app.post('/api/users', async (req, res) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const { username, password, is_admin, can_reset, can_edit_settings } = req.body;
+    const { username, password, is_admin, can_reset, can_edit_settings, scope_counter_id, role } = req.body;
     if (!username || !password) {
       return res.status(400).json({ error: 'Username and password required' });
     }
@@ -991,6 +1115,16 @@ app.post('/api/users', async (req, res) => {
     }
     if (await db.get('SELECT 1 FROM users WHERE username = ?', [username])) {
       return res.status(400).json({ error: 'Username already exists' });
+    }
+
+    // An account for one tracker only
+    if (scope_counter_id) {
+      const counter = await db.get('SELECT * FROM counters WHERE id = ? AND is_global = 0', [scope_counter_id]);
+      if (!counter) return res.status(400).json({ error: 'Choose a tracker for this account' });
+      const created = await createTrackerAccount(counter, String(username).trim(), password, role);
+      if (created.error) return res.status(400).json({ error: created.error });
+      await logAction(req.user.id, 'USER_CREATED', `Created ${created.username} (${created.role} of ${counter.name} only)`, getClientIp(req));
+      return res.json({ success: true });
     }
 
     const hashedPassword = await bcryptjs.hash(password, 10);
@@ -1014,8 +1148,11 @@ app.put('/api/users/:id', async (req, res) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const target = await db.get('SELECT id, username FROM users WHERE id = ?', [req.params.id]);
+    const target = await db.get('SELECT id, username, scope_counter_id FROM users WHERE id = ?', [req.params.id]);
     if (!target) return res.status(404).json({ error: 'User not found' });
+    if (target.scope_counter_id && ['is_admin', 'can_reset', 'can_edit_settings'].some(f => req.body[f] !== undefined)) {
+      return res.status(400).json({ error: "This account belongs to one tracker; change its role from that tracker's People" });
+    }
     const { password } = req.body;
     if (password !== undefined) {
       if (passwordProblem(password)) return res.status(400).json({ error: passwordProblem(password) });
@@ -1052,11 +1189,168 @@ app.delete('/api/users/:id', async (req, res) => {
     }
 
     await db.run('DELETE FROM api_tokens WHERE user_id = ?', [req.params.id]);
+    await db.run('DELETE FROM counter_users WHERE user_id = ?', [req.params.id]);
     await db.run('DELETE FROM users WHERE id = ?', [req.params.id]);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+
+// ---- People on one tracker ----
+// The tracker's owner, its managers and admins add accounts that only work on this tracker.
+// Member = view (even if private) and log/undo incidents. Manager = also edit the tracker and
+// manage its people and API keys. Neither can create trackers or touch anything else.
+const ROLES = ['member', 'manager'];
+const canManagePeople = (user, counter) => !!counter && !counter.is_global && canEditTracker(user, counter);
+
+async function createTrackerAccount(counter, username, password, role) {
+  if (!/^[A-Za-z0-9._@-]{3,40}$/.test(username)) return { error: 'Usernames are 3-40 letters, numbers, dots, dashes, @ or _' };
+  if (passwordProblem(password)) return { error: passwordProblem(password) };
+  if (!ROLES.includes(role || 'member')) return { error: 'Role must be member or manager' };
+  if (await db.get('SELECT 1 FROM users WHERE username = ?', [username])) return { error: 'That username is taken' };
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM counter_users WHERE counter_id = ?', [counter.id]);
+  if (n >= MAX_PEOPLE_PER_TRACKER) return { error: `Limit of ${MAX_PEOPLE_PER_TRACKER} people per tracker` };
+  const result = await db.run(
+    'INSERT INTO users (username, password_hash, is_admin, can_reset, can_edit_settings, scope_counter_id) VALUES (?, ?, 0, 0, 0, ?)',
+    [username, await bcryptjs.hash(password, 10), counter.id]
+  );
+  await db.run('INSERT INTO counter_users (counter_id, user_id, role, can_reset, can_manage_feeds, can_manage_users) VALUES (?, ?, ?, 1, 0, 0)',
+    [counter.id, result.lastID, role || 'member']);
+  return { id: result.lastID, username, role: role || 'member' };
+}
+
+async function trackerPerson(counter, userId) {
+  return db.get(
+    `SELECT u.id, u.username, u.scope_counter_id, cu.role FROM counter_users cu JOIN users u ON u.id = cu.user_id
+     WHERE cu.counter_id = ? AND cu.user_id = ?`, [counter.id, userId]);
+}
+
+app.get('/api/counter/:id/people', async (req, res) => {
+  const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+  if (!canManagePeople(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+  const owner = await db.get('SELECT id, username FROM users WHERE id = ?', [counter.user_id]);
+  const people = await db.all(
+    `SELECT u.id, u.username, cu.role, cu.assigned_at, (u.scope_counter_id = cu.counter_id) AS tracker_only
+     FROM counter_users cu JOIN users u ON u.id = cu.user_id
+     WHERE cu.counter_id = ? ORDER BY cu.role DESC, u.username COLLATE NOCASE`, [counter.id]);
+  res.json({ owner, people: people.map(p => ({ ...p, tracker_only: !!p.tracker_only })), limit: MAX_PEOPLE_PER_TRACKER, you: req.user.id });
+});
+
+app.post('/api/counter/:id/people', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!canManagePeople(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+    if (await offForChanges(req.user, counter, res)) return;
+    const created = await createTrackerAccount(counter, String(req.body?.username || '').trim(), String(req.body?.password || ''), req.body?.role);
+    if (created.error) return res.status(400).json({ error: created.error });
+    await logAction(req.user.id, 'PERSON_ADDED', `${created.username} as ${created.role} of ${counter.name}`, getClientIp(req));
+    res.json(created);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to add person' });
+  }
+});
+
+app.patch('/api/counter/:id/people/:userId', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!canManagePeople(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+    const person = await trackerPerson(counter, req.params.userId);
+    if (!person) return res.status(404).json({ error: 'Not on this tracker' });
+    if (person.id === req.user.id) return res.status(400).json({ error: 'Ask the owner or an admin to change your own access' });
+    const { role, password } = req.body || {};
+    if (role !== undefined) {
+      if (!ROLES.includes(role)) return res.status(400).json({ error: 'Role must be member or manager' });
+      await db.run('UPDATE counter_users SET role = ? WHERE counter_id = ? AND user_id = ?', [role, counter.id, person.id]);
+      await logAction(req.user.id, 'PERSON_ROLE_CHANGED', `${person.username} is now ${role} of ${counter.name}`, getClientIp(req));
+    }
+    if (password !== undefined) {
+      // Only for accounts that belong to this tracker; full accounts manage their own password
+      if (person.scope_counter_id !== counter.id) return res.status(400).json({ error: "Only an admin can set this person's password" });
+      if (passwordProblem(password)) return res.status(400).json({ error: passwordProblem(password) });
+      await setPassword(person.id, password);
+      await logAction(req.user.id, 'PASSWORD_RESET', `Set a new password for ${person.username} (${counter.name})`, getClientIp(req));
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update person' });
+  }
+});
+
+app.delete('/api/counter/:id/people/:userId', async (req, res) => {
+  try {
+    const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
+    if (!canManagePeople(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+    const person = await trackerPerson(counter, req.params.userId);
+    if (!person) return res.status(404).json({ error: 'Not on this tracker' });
+    if (person.id === req.user.id) return res.status(400).json({ error: "You can't remove yourself" });
+    await db.run('DELETE FROM counter_users WHERE counter_id = ? AND user_id = ?', [counter.id, person.id]);
+    if (person.scope_counter_id === counter.id) {
+      // The account only existed for this tracker, so it goes too, with any keys it made
+      await db.run('DELETE FROM api_tokens WHERE user_id = ?', [person.id]);
+      await db.run('DELETE FROM users WHERE id = ?', [person.id]);
+    }
+    await logAction(req.user.id, 'PERSON_REMOVED', `${person.username} from ${counter.name}`, getClientIp(req));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to remove person' });
+  }
+});
+
+// Site-wide limits (admin)
+app.get('/api/admin/limits', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  res.json({ max_trackers_per_user: await maxTrackersPerUser(), max_people_per_tracker: MAX_PEOPLE_PER_TRACKER });
+});
+
+app.put('/api/admin/limits', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  const n = Number(req.body?.max_trackers_per_user);
+  if (!Number.isInteger(n) || n < 0 || n > 100) return res.status(400).json({ error: 'Trackers per person must be a whole number from 0 to 100' });
+  await db.run('UPDATE global_settings SET max_trackers_per_user = ? WHERE id = 1', [n]);
+  await logAction(req.user.id, 'LIMITS_CHANGED', `Trackers per person: ${n}`, getClientIp(req));
+  res.json({ success: true, max_trackers_per_user: n });
+});
+
+// ---- All trackers (admin) ----
+// Every tracker on the site with who owns it, so the main admin can turn trackers off or delete them
+app.get('/api/admin/trackers', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  await ensureIncrements();
+  const rows = await db.all(
+    `SELECT c.id, c.name, c.slug, c.days_since, c.is_public, c.disabled, c.created_at, c.last_reset_time,
+            u.username AS owner,
+            (SELECT COUNT(*) FROM counter_users cu WHERE cu.counter_id = c.id) AS people,
+            (SELECT COUNT(*) FROM api_tokens t WHERE t.counter_id = c.id) AS keys,
+            (SELECT COUNT(*) FROM reset_history h WHERE h.counter_id = c.id) AS incidents
+     FROM counters c LEFT JOIN users u ON u.id = c.user_id
+     WHERE c.is_global = 0 ORDER BY c.name COLLATE NOCASE`
+  );
+  res.json({
+    enabled: await trackersEnabled(),
+    trackers: rows.map(r => ({ ...r, is_public: !!r.is_public, disabled: !!r.disabled }))
+  });
+});
+
+// Turn every tracker except the main one on or off
+app.put('/api/admin/trackers', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false' });
+  await db.run('UPDATE global_settings SET trackers_enabled = ? WHERE id = 1', [req.body.enabled ? 1 : 0]);
+  await logAction(req.user.id, req.body.enabled ? 'TRACKERS_ENABLED' : 'TRACKERS_DISABLED', 'All trackers', getClientIp(req));
+  res.json({ success: true, enabled: req.body.enabled });
+});
+
+// Turn one tracker on or off
+app.patch('/api/admin/trackers/:id', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  const counter = await db.get('SELECT * FROM counters WHERE id = ? AND is_global = 0', [req.params.id]);
+  if (!counter) return res.status(404).json({ error: 'Tracker not found' });
+  if (typeof req.body?.disabled !== 'boolean') return res.status(400).json({ error: 'disabled must be true or false' });
+  await db.run('UPDATE counters SET disabled = ? WHERE id = ?', [req.body.disabled ? 1 : 0, counter.id]);
+  await logAction(req.user.id, req.body.disabled ? 'TRACKER_DISABLED' : 'TRACKER_ENABLED', counter.name, getClientIp(req));
+  res.json({ success: true, disabled: req.body.disabled });
 });
 
 // Admin utility endpoints
@@ -1203,13 +1497,13 @@ async function resolveCounter(idParam) {
 async function canResetCounter(user, counter) {
   if (!user || !counter) return false;
   if (counter.is_global) return user.canReset;
-  if (user.isAdmin || counter.user_id === user.id) return true;
-  return !!await db.get('SELECT 1 FROM counter_users WHERE counter_id = ? AND user_id = ? AND can_reset = 1', [counter.id, user.id]);
+  if (await trackerOff(counter)) return false; // turn it back on first, even as an admin
+  return !!trackerRole(user, counter); // admin, owner, manager or member
 }
 
-// Reset API tokens outlive sessions, so only admins may create, view or revoke them (any tracker).
-// A token also stops working if the admin who made it is deleted or loses admin.
-const canManageTokens = (user, counter) => !!user && !!counter && user.isAdmin;
+// API keys: admins for any tracker; a tracker's owner and managers for that tracker only.
+// The main tracker's keys are admin-only. A key stops working if whoever made it loses that right.
+const canManageTokens = (user, counter) => !!user && !!counter && (counter.is_global ? user.isAdmin : canEditTracker(user, counter));
 
 // Every tracker with its token count, for the admin API Tokens section
 app.get('/api/admin/token-trackers', async (req, res) => {
@@ -1238,6 +1532,7 @@ app.get('/api/counter/:id/tokens', async (req, res) => {
 app.post('/api/counter/:id/tokens', async (req, res) => {
   const counter = await resolveCounter(req.params.id);
   if (!canManageTokens(req.user, counter)) return res.status(403).json({ error: 'Not authorized' });
+  if (await offForChanges(req.user, counter, res)) return;
   const name = String(req.body.name || '').trim().slice(0, 60);
   if (!name) return res.status(400).json({ error: 'Token name required' });
   const { count } = await db.get('SELECT COUNT(*) AS count FROM api_tokens WHERE counter_id = ?', [counter.id]);
@@ -1263,17 +1558,19 @@ app.delete('/api/counter/:id/tokens/:tokenId', async (req, res) => {
   res.json({ success: true });
 });
 
-// ---- Machine-to-machine API (admin-created keys) ----
+// ---- Machine-to-machine API (API keys) ----
 
-// Look up an API key and the tracker it resets; the admin who made it must still be an admin
+// Look up an API key and the tracker it resets; whoever made it must still be allowed to manage its keys
 async function resolveApiKey(key) {
   if (!key) return { status: 401, error: 'Missing API key' };
   const tok = await db.get('SELECT * FROM api_tokens WHERE token_hash = ?', [hashToken(String(key))]);
   if (!tok) return { status: 401, error: 'Invalid API key' };
   const counter = await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]);
   if (!counter) return { status: 404, error: 'Tracker no longer exists' };
+  const off = await trackerOff(counter);
+  if (off) return { status: 403, error: off };
   const owner = await db.get('SELECT * FROM users WHERE id = ?', [tok.user_id]);
-  if (!owner || !canManageTokens(toSessionUser(owner), counter)) {
+  if (!owner || !canManageTokens(await loadSessionUser(owner), counter)) {
     return { status: 401, error: 'API key is no longer valid' };
   }
   return { tok, counter };

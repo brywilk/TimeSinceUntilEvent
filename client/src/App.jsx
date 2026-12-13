@@ -10,6 +10,7 @@ import AdminSidebar from './components/AdminSidebar';
 import HistoryPage from './components/HistoryPage';
 import MatrixRain from './components/MatrixRain';
 import ElectricBolts from './components/ElectricBolts';
+import HeaderEffect, { resolveEffect, DEFAULT_HEADER_EFFECT } from './components/HeaderEffects';
 
 const DEFAULT_TITLE = '⚠️ INCIDENT TRACKER ⚠️';
 const DEFAULT_SUBTITLE = 'Cyber Security Events';
@@ -53,7 +54,12 @@ function App() {
   const [backgroundPulseEnabled, setBackgroundPulseEnabled] = useState(true);
   const [links, setLinks] = useState([]);
   const [tickerTitle, setTickerTitle] = useState(DEFAULT_TICKER_TITLE);
-  const [footerText, setFooterText] = useState('');
+  const [headerEffect, setHeaderEffect] = useState(DEFAULT_HEADER_EFFECT);
+  const [headerLevel, setHeaderLevel] = useState('normal');
+  const [effectPreview, setEffectPreview] = useState(null); // live preview while choosing in settings
+  const [days, setDays] = useState(null); // for Streak Mood
+  const [footerText, setFooterText] = useState(''); // admins only
+  const [sourceUrl, setSourceUrl] = useState(''); // admins only
   const [rotation, setRotation] = useState({ enabled: false, minutes: 60, pool: 'all' });
 
   const handleLogout = () => {
@@ -120,8 +126,12 @@ function App() {
       setBackgroundPulseEnabled(!!data.background_pulse_enabled);
       setLinks(Array.isArray(data.links) ? data.links : []);
       setTickerTitle(data.ticker_title || DEFAULT_TICKER_TITLE);
+      setHeaderEffect(data.header_effect || DEFAULT_HEADER_EFFECT);
+      setHeaderLevel(data.header_effect_level || 'normal');
+      setEffectPreview(null);
       setSiteConfig(data);
       setFooterText(data.footer_text || '');
+      setSourceUrl(data.source_url || '');
       setRotation({
         enabled: !!data.theme_rotate_enabled,
         minutes: data.theme_rotate_minutes || 60,
@@ -143,8 +153,10 @@ function App() {
     }
   };
 
+  // Reload on sign-in and sign-out: some settings (footer, source link) are only sent to admins
+  useEffect(() => { loadSettings(); }, [token]);
+
   useEffect(() => {
-    loadSettings();
     loadTheme();
     axios.get('/api/themes').then(res => setAllThemes(res.data)).catch(() => {});
   }, []);
@@ -199,6 +211,13 @@ function App() {
       if (value) document.documentElement.style.setProperty(name, value);
     }
   }, [view.theme]);
+
+  // A shared tracker can pick its own header effect; otherwise the main tracker's applies
+  const fx = (() => {
+    const chosen = effectPreview?.effect || (publicTracker ? publicTracker.header_effect : headerEffect) || DEFAULT_HEADER_EFFECT;
+    const level = effectPreview?.level || (publicTracker ? publicTracker.header_effect_level : headerLevel) || 'normal';
+    return { ...resolveEffect(chosen, days), level };
+  })();
 
   const openHistory = () => {
     if (!isDesktop()) setPanelOpen(false);
@@ -258,8 +277,9 @@ function App() {
       <MatrixRain color={view.theme?.primary_color} />
 
       <div className={`top-bar ${sidebarDocked ? 'with-sidebar' : ''}`}>
-        <span className="lightning-flash" aria-hidden="true" />
-        <ElectricBolts />
+        {fx.bolts && <span className="lightning-flash" aria-hidden="true" />}
+        {fx.bolts && <ElectricBolts />}
+        <HeaderEffect effect={fx.actual} level={fx.level} />
         <div className="title-section">
           {(() => {
             const t = splitTitle(view.title);
@@ -281,13 +301,23 @@ function App() {
             <div className="global-counter card loading">
               [ TRACKER NOT FOUND ]<br /><a href="/" className="status-page-link" style={{ display: 'inline-block', marginTop: 20 }}>🏠 MAIN TRACKER</a>
             </div>
+          ) : PUBLIC_SLUG && publicTracker?.disabled && publicTracker.days_since === undefined ? (
+            <div className="global-counter card loading tracker-off">
+              [ TRACKER TURNED OFF ]
+              <div className="tracker-off-reason">{publicTracker.disabled_reason}</div>
+              <a href="/" className="status-page-link" style={{ display: 'inline-block', marginTop: 20 }}>🏠 MAIN TRACKER</a>
+            </div>
           ) : (!PUBLIC_SLUG || publicTracker) && (
+            <>
+            {publicTracker?.disabled && <div className="admin-off-banner">⏸ {publicTracker.disabled_reason}. Only admins see the count; turn it back on in ⚙ All Trackers.</div>}
             <GlobalCounter
               source={PUBLIC_SLUG ? `/api/t/${PUBLIC_SLUG}` : '/api/global-counter'}
+              onData={c => setDays(c?.days_since ?? null)}
               incidentType={view.incident}
               incidentFontSize={incidentFontSize}
               timezone={timezone}
             />
+            </>
           )}
         </div>
       </div>
@@ -328,6 +358,9 @@ function App() {
           links={view.links}
           onLogout={handleLogout}
           onSettingsSave={loadSettings}
+          headerEffect={headerEffect}
+          headerLevel={headerLevel}
+          onPreviewEffect={setEffectPreview}
           onOpenReset={() => { if (!isDesktop()) setPanelOpen(false); openForGlobal(setShowResetDialog); }}
           onOpenHistory={openHistory}
           onLogin={() => { if (!isDesktop()) setPanelOpen(false); setShowAuthPanel(true); }}
@@ -357,7 +390,15 @@ function App() {
       )}
 
       <div className={`footer-bar ${sidebarDocked ? 'with-sidebar' : ''}`}>
-        <div className="footer-left">{footerText}</div>
+        <div className="footer-left">
+          {footerText}
+          {sourceUrl && (
+            <>
+              {footerText && <span className="footer-sep"> · </span>}
+              <a className="source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer" title="Source code on GitHub">⌥ Source on GitHub</a>
+            </>
+          )}
+        </div>
         <div className="footer-right">
           {user && <span className="user-info">👤 {user.username}</span>}
         </div>

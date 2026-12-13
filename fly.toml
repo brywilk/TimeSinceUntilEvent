@@ -45,7 +45,8 @@ primary_region = "your-region"  # a Fly region code near you: flyctl platform re
   NODE_ENV = "production"
   # Optional site details (see README → Configuration). Secrets go in `flyctl secrets set`, not here.
   # DEFAULT_THEME = "Matrix"          # theme for a new install and for new trackers
-  # FOOTER_TEXT = "Powered by Example Security Team"
+  # FOOTER_TEXT = "Powered by Example Security Team"   # shown to admins only
+  # SOURCE_URL = "https://github.com/your-org/your-repo"  # admin-only link to your copy of the code
   # LOGIN_COUNTRIES = "US"            # ISO country codes allowed to sign in; unset = anywhere
   # TRACKER_TIMEZONE = "America/Chicago"  # days tick over at 6:00 AM here (default America/New_York)
   # DATABASE_PATH = "/app/data/incidents.db"  # leave unset to choose it from the Database screen

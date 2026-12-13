@@ -10,6 +10,8 @@ import UsersPanel from './UsersPanel';
 import AccountPanel from './AccountPanel';
 import EndpointsPanel from './EndpointsPanel';
 import DatabasePanel from './DatabasePanel';
+import AllTrackersPanel from './AllTrackersPanel';
+import EffectPicker from './EffectPicker';
 import { DEFAULT_TICKER_TITLE, MAX_TICKER_TITLE } from './SecurityTicker';
 
 const TIMEZONES = [
@@ -29,7 +31,8 @@ export default function AdminSidebar({
   user, userIp, currentTheme, allThemes, onThemeChange, rotation, onRotationChange,
   trackerName, trackerSubtitle, incidentType, incidentFontSize, timezone,
   backgroundPulseEnabled, links, onSettingsSave, onOpenReset, onLogout,
-  onOpenHistory, onLogin, publicTracker, open, onClose
+  onOpenHistory, onLogin, publicTracker, open, onClose,
+  headerEffect, headerLevel, onPreviewEffect
 }) {
   // On a shared tracker page the main tracker's settings don't apply
   const onMain = !publicTracker;
@@ -175,6 +178,16 @@ export default function AdminSidebar({
     }, 'Failed to clear');
   };
 
+  const [fxPick, setFxPick] = useState(null); // unsaved choice, previewed live in the header
+  const pickEffect = (effect, level) => { setFxPick({ effect, level }); onPreviewEffect?.({ effect, level }); };
+  const saveEffect = () => run(async () => {
+    await axios.put('/api/header-effect', { effect: fxPick.effect, level: fxPick.level });
+    setFxPick(null);
+    await onSettingsSave();
+    flash('Header effect saved');
+  }, 'Failed to save header effect');
+  const cancelEffect = () => { setFxPick(null); onPreviewEffect?.(null); };
+
   const saveButton = (
     <button className="save-btn" onClick={handleSaveSettings} disabled={loading}>
       {loading ? 'SAVING...' : '✓ SAVE'}
@@ -184,7 +197,7 @@ export default function AdminSidebar({
   const sections = [
     {
       key: 'trackers', label: '📊 My Trackers', show: !!user,
-      render: () => <MyTrackers themes={allThemes} isAdmin={isAdmin} flash={flash} fail={fail} />
+      render: () => <MyTrackers themes={allThemes} user={user} flash={flash} fail={fail} />
     },
     {
       key: 'theme', label: '🎨 Theme', show: canEdit,
@@ -192,6 +205,21 @@ export default function AdminSidebar({
         <>
           <ThemeRotation rotation={rotation} themes={allThemes} onChanged={onRotationChange} flash={flash} fail={fail} />
           <ThemePicker themes={allThemes} activeId={currentTheme?.id} onPick={t => onThemeChange(t.name)} />
+        </>
+      )
+    },
+    {
+      key: 'effects', label: '✨ Header Effect', show: canEdit,
+      render: () => (
+        <>
+          <p className="api-hint">Animation behind the main tracker's title. Click one to preview it, then save. Shared trackers pick their own under My Trackers.</p>
+          <EffectPicker effect={fxPick?.effect || headerEffect} level={fxPick?.level || headerLevel} onPick={pickEffect} disabled={loading} />
+          {fxPick && (
+            <div className="pw-row">
+              <button type="button" onClick={cancelEffect} disabled={loading}>✕ Cancel</button>
+              <button type="button" className="primary" onClick={saveEffect} disabled={loading}>✓ Save</button>
+            </div>
+          )}
         </>
       )
     },
@@ -277,6 +305,10 @@ export default function AdminSidebar({
           </div>
         </>
       )
+    },
+    {
+      key: 'alltrackers', label: '🗂️ All Trackers', show: isAdmin,
+      render: () => <AllTrackersPanel flash={flash} fail={fail} />
     },
     {
       key: 'users', label: '👥 Users', show: isAdmin,

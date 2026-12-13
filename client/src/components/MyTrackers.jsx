@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import ApiTokens from './ApiTokens';
+import PeoplePanel from './PeoplePanel';
+import EffectPicker from './EffectPicker';
 import { getDefaultTheme } from '../siteConfig';
 
 const MAX_LINKS = 3;
@@ -13,13 +15,18 @@ const toForm = (t) => ({
   slug: t.slug || '',
   theme_name: t.theme_name || '',
   is_public: !!t.is_public,
+  header_effect: t.header_effect || 'lightning',
+  header_effect_level: t.header_effect_level || 'normal',
   links: [...(t.links || []), { label: '', url: '' }, { label: '', url: '' }, { label: '', url: '' }].slice(0, MAX_LINKS)
 });
 
-function TrackerEditor({ tracker, themes, isAdmin, onSaved, onDeleted, flash, fail }) {
+function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
   const [form, setForm] = useState(() => toForm(tracker));
   const [busy, setBusy] = useState(false);
-  const [showTokens, setShowTokens] = useState(false);
+  const [extra, setExtra] = useState(null); // 'people' | 'keys'
+  const canEdit = !!tracker.can_edit;
+  const off = !!tracker.disabled;
+  const toggle = (k) => setExtra(e => (e === k ? null : k));
   useEffect(() => setForm(toForm(tracker)), [tracker.id]);
 
   const set = (field, value) => setForm(f => ({ ...f, [field]: value }));
@@ -69,8 +76,32 @@ function TrackerEditor({ tracker, themes, isAdmin, onSaved, onDeleted, flash, fa
     }
   };
 
+  if (!canEdit) {
+    return (
+      <div className="tracker-editor">
+        <p className="api-hint">You're a member of this tracker: you can view it and log incidents. Its owner or a manager changes its settings.</p>
+        {off ? <p className="off-note">⏸ {tracker.disabled_reason}</p> : (
+          <div className="tracker-actions">
+            <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Only admins can change a tracker that's been turned off
+  if (off && tracker.role !== 'admin') {
+    return (
+      <div className="tracker-editor">
+        <p className="off-note">⏸ {tracker.disabled_reason}. Its page says it's off; resets, edits, people and its API keys don't work until an admin turns it back on. Nothing has been deleted.</p>
+        {tracker.can_delete && <div className="tracker-actions"><button className="reset-btn" onClick={remove}>🗑 DELETE</button></div>}
+      </div>
+    );
+  }
+
   return (
     <div className="tracker-editor">
+      {off && <p className="off-note">⏸ {tracker.disabled_reason}. Its page says it's off; resets, edits and its API keys don't work until an admin turns it back on.</p>}
       <div className="settings-group">
         <label>Name:</label>
         <input type="text" value={form.name} maxLength={80} onChange={e => set('name', e.target.value)} disabled={busy} />
@@ -108,6 +139,14 @@ function TrackerEditor({ tracker, themes, isAdmin, onSaved, onDeleted, flash, fa
         </label>
       </div>
 
+      <label className="tracker-sub-label">Header Effect:</label>
+      <EffectPicker
+        effect={form.header_effect}
+        level={form.header_effect_level}
+        onPick={(effect, level) => setForm(f => ({ ...f, header_effect: effect, header_effect_level: level }))}
+        disabled={busy}
+      />
+
       <label className="tracker-sub-label">Links:</label>
       {form.links.map((l, i) => (
         <div key={i} className="status-page-item">
@@ -118,22 +157,30 @@ function TrackerEditor({ tracker, themes, isAdmin, onSaved, onDeleted, flash, fa
 
       <button className="save-btn" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'SAVING...' : '✓ SAVE'}</button>
       <div className="tracker-actions">
-        <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>
-        {isAdmin && <button className="reset-btn" onClick={() => setShowTokens(s => !s)}>🔑 API {showTokens ? '▾' : '▸'}</button>}
-        <button className="reset-btn" onClick={remove}>🗑 DELETE</button>
+        {!off && <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>}
+        <button className="reset-btn" onClick={() => toggle('people')}>👥 PEOPLE {extra === 'people' ? '▾' : '▸'}</button>
+        <button className="reset-btn" onClick={() => toggle('keys')}>🔑 API {extra === 'keys' ? '▾' : '▸'}</button>
+        {tracker.can_delete && <button className="reset-btn" onClick={remove}>🗑 DELETE</button>}
       </div>
-      {isAdmin && showTokens && <ApiTokens counterId={tracker.id} />}
+      {extra === 'people' && <PeoplePanel tracker={tracker} flash={flash} fail={fail} />}
+      {extra === 'keys' && <ApiTokens counterId={tracker.id} />}
     </div>
   );
 }
 
-export default function MyTrackers({ themes, isAdmin, flash, fail }) {
+const ROLE_BADGE = { manager: 'MANAGER', member: 'MEMBER' };
+
+export default function MyTrackers({ themes, user, flash, fail }) {
   const [trackers, setTrackers] = useState([]);
   const [editing, setEditing] = useState(null);
   const [newName, setNewName] = useState('');
   const [copied, setCopied] = useState(null);
 
-  const load = () => axios.get('/api/my-counters').then(res => setTrackers(res.data)).catch(err => fail(err, 'Failed to load trackers'));
+  const [allow, setAllow] = useState(user || {});
+  // The tracker count and limit change as trackers are made or deleted, so read them fresh
+  const load = () => Promise.all([axios.get('/api/my-counters'), axios.get('/api/me')])
+    .then(([t, me]) => { setTrackers(t.data); setAllow(me.data); })
+    .catch(err => fail(err, 'Failed to load trackers'));
   useEffect(() => { load(); }, []);
 
   const create = async () => {
@@ -159,29 +206,35 @@ export default function MyTrackers({ themes, isAdmin, flash, fail }) {
 
   return (
     <div className="my-trackers">
-      <p className="api-hint">Your own trackers, each with its own page, theme and links.</p>
+      <p className="api-hint">{allow.scopeCounterId
+        ? 'The tracker your account belongs to.'
+        : 'Your own trackers, and ones you were added to. Each has its own page, theme and links.'}</p>
 
-      {trackers.length === 0 && <p className="no-feeds">No trackers yet. Create one below.</p>}
+      {trackers.length === 0 && <p className="no-feeds">{allow.canCreateTrackers ? 'No trackers yet. Create one below.' : 'No trackers yet.'}</p>}
 
       {trackers.map(t => (
         <div key={t.id} className={`tracker-card ${editing === t.id ? 'open' : ''}`}>
           <div className="tracker-row">
             <div className="tracker-days" title="Days since last incident">{t.days_since}</div>
             <div className="tracker-meta">
-              <div className="tracker-name">{t.name}{!t.is_public && <span className="private-badge">PRIVATE</span>}</div>
+              <div className="tracker-name">
+                <span className="tracker-name-text" title={t.name}>{t.name}</span>
+                {ROLE_BADGE[t.role] && <span className="private-badge role-badge">{ROLE_BADGE[t.role]}</span>}
+                {!t.is_public && <span className="private-badge">PRIVATE</span>}
+                {t.disabled && <span className="private-badge off-badge">OFF</span>}
+              </div>
               <div className="tracker-sub">🏆 record {Math.max(t.longest_streak || 0, t.days_since)}d · /t/{t.slug}</div>
             </div>
           </div>
           <div className="tracker-buttons">
             <a href={`/t/${t.slug}`} target="_blank" rel="noopener noreferrer">↗ Open</a>
             <button onClick={() => copy(t)}>{copied === t.id ? '✓ Copied' : '🔗 Copy link'}</button>
-            <button onClick={() => setEditing(editing === t.id ? null : t.id)}>{editing === t.id ? '▾ Close' : '✎ Edit'}</button>
+            <button onClick={() => setEditing(editing === t.id ? null : t.id)}>{editing === t.id ? '▾ Close' : t.can_edit ? '✎ Edit' : '▸ More'}</button>
           </div>
           {editing === t.id && (
             <TrackerEditor
               tracker={t}
               themes={themes}
-              isAdmin={isAdmin}
               onSaved={load}
               onDeleted={async () => { setEditing(null); await load(); }}
               flash={flash}
@@ -191,10 +244,17 @@ export default function MyTrackers({ themes, isAdmin, flash, fail }) {
         </div>
       ))}
 
-      <div className="add-feed new-tracker">
-        <input type="text" placeholder="New tracker name" value={newName} maxLength={80} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && newName.trim() && create()} />
-        <button onClick={create} disabled={!newName.trim()}>➕ New</button>
-      </div>
+      {allow.canCreateTrackers ? (
+        <>
+          <div className="add-feed new-tracker">
+            <input type="text" placeholder="New tracker name" value={newName} maxLength={80} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && newName.trim() && create()} />
+            <button onClick={create} disabled={!newName.trim()}>➕ New</button>
+          </div>
+          {allow.trackerLimit != null && <p className="api-hint">You've made {allow.trackerCount} of {allow.trackerLimit}.</p>}
+        </>
+      ) : allow.createBlockedReason && !allow.scopeCounterId && (
+        <p className="api-hint">{allow.createBlockedReason}{allow.trackerLimit ? ` (${allow.trackerCount} of ${allow.trackerLimit})` : ''}.</p>
+      )}
     </div>
   );
 }

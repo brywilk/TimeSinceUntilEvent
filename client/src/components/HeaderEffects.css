@@ -1,0 +1,24 @@
+/* Canvas for the title-bar effects: fills the bar, sits behind the title */
+.header-effect {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Glitch: during a burst the title tears and splits into RGB */
+.top-bar.fx-glitching .title-section h1 {
+  text-shadow: -3px 0 #ff00e6, 3px 0 #00f0ff, 0 0 20px var(--accent-color);
+  animation: fx-tear 0.12s steps(2) infinite;
+}
+.top-bar.fx-glitching .subtitle { transform: translateX(4px); filter: hue-rotate(90deg); }
+
+@keyframes fx-tear {
+  0% { clip-path: inset(0 0 55% 0); transform: translate(-4px, 0); }
+  50% { clip-path: inset(40% 0 0 0); transform: translate(5px, 1px); }
+  100% { clip-path: inset(0 0 0 0); transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-bar.fx-glitching .title-section h1 { animation: none; }
+}

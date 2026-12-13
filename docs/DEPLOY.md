@@ -43,7 +43,8 @@ Uncomment and edit the lines in the `[env]` section of `fly.toml`:
 [env]
   NODE_ENV = "production"
   DEFAULT_THEME = "Matrix"                         # any theme name from the Theme menu
-  FOOTER_TEXT = "Powered by Example Security Team"
+  FOOTER_TEXT = "Powered by Example Security Team"   # admins only
+  SOURCE_URL = "https://github.com/your-org/your-repo"  # admins only
   LOGIN_COUNTRIES = "US"                           # who may sign in; leave out to allow anywhere
   TRACKER_URL = "https://tracker.example.com"      # your domain, for the wake-up workflow
   TRACKER_TIMEZONE = "America/Chicago"             # days tick over at 6:00 AM here

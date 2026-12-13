@@ -1468,3 +1468,102 @@ a.nav-btn { text-decoration: none; }
 .db-confirm p { margin: 4px 0 8px; opacity: 0.85; }
 .db-confirm-actions { display: flex; gap: 6px; }
 .db-confirm-actions button { flex: 1; margin: 0; }
+
+/* ---- Tracker roles, people and the admin's all-trackers view ---- */
+.role-badge { border-color: var(--accent-color); color: var(--accent-color); }
+.off-badge { border-color: var(--text-color); color: var(--text-color); opacity: 0.8; }
+.tracker-card.is-off { border-left-color: color-mix(in srgb, var(--text-color) 40%, transparent); }
+.tracker-card.is-off .tracker-days { color: color-mix(in srgb, var(--text-color) 50%, transparent); text-shadow: none; }
+.tracker-buttons > .danger { color: var(--danger-color); border-color: color-mix(in srgb, var(--danger-color) 60%, transparent); }
+.tracker-buttons > button:disabled { opacity: 0.4; cursor: default; }
+
+.off-note {
+  font-size: 0.7em;
+  line-height: 1.4;
+  padding: 6px 8px;
+  margin: 0 0 8px;
+  border: 1px dashed color-mix(in srgb, var(--danger-color) 60%, transparent);
+  color: var(--danger-color);
+}
+
+.all-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: 10px;
+  border: 1px solid var(--accent-color);
+  font-size: 0.8em;
+}
+.all-switch.off { border-color: var(--danger-color); }
+.all-switch .api-hint { margin: 2px 0 0; }
+.all-switch button {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 0.85em;
+  padding: 6px 8px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--primary-color);
+  border: 1px solid var(--primary-color);
+}
+.all-switch button.danger { color: var(--danger-color); border-color: var(--danger-color); }
+.all-switch button.primary { background: var(--accent-color); color: var(--background-color); border-color: var(--accent-color); }
+.all-switch button:disabled { opacity: 0.4; }
+
+.limit-row .add-feed input { width: 70px; flex: 0 0 auto; }
+
+.tracker-filter,
+.people-panel select,
+.create-user-form select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  margin-bottom: 8px;
+  font: inherit;
+  font-size: 0.75em;
+  color: var(--text-color);
+  background: color-mix(in srgb, var(--background-color) 85%, transparent);
+  border: 1px solid var(--primary-color);
+}
+
+.people-panel { margin-top: 10px; }
+.person-card {
+  border: 1px solid color-mix(in srgb, var(--primary-color) 25%, transparent);
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}
+.person-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+.person-row .user-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-row select { width: auto; margin: 0; flex-shrink: 0; }
+.person-card .user-card-actions { margin-top: 0; }
+.tracker-name { display: flex; align-items: center; min-width: 0; }
+.tracker-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tracker-name .private-badge { flex-shrink: 0; }
+
+/* Header effect picker */
+.effect-group { margin-bottom: 8px; }
+.effect-group-label { font-size: 0.65em; letter-spacing: 1px; opacity: 0.6; text-transform: uppercase; margin-bottom: 4px; }
+.effect-grid, .effect-levels { display: flex; flex-wrap: wrap; gap: 4px; }
+.effect-levels { margin: 8px 0; }
+.effect-levels .effect-chip { flex: 1; }
+.effect-chip {
+  font: inherit;
+  font-size: 0.68em;
+  padding: 5px 7px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--primary-color);
+  border: 1px solid color-mix(in srgb, var(--primary-color) 45%, transparent);
+}
+.effect-chip:hover:not(:disabled) { border-color: var(--accent-color); color: var(--accent-color); }
+.effect-chip.active { background: var(--accent-color); color: var(--background-color); border-color: var(--accent-color); }
+.effect-chip:disabled { opacity: 0.4; cursor: default; }
+.effect-hint { min-height: 2.6em; }

@@ -690,3 +690,7 @@ button {
   .top-bar.surging .title-section h1,
   .top-bar.surging .title-icon { animation: none; }
 }
+
+/* Admin-only link to the source code */
+.footer-left .source-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+.footer-left .source-link:hover { color: var(--accent-color); }

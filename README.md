@@ -8,10 +8,17 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 
 - **Main tracker** that counts up every day at **6:00 AM** in your time zone, with a longest-streak record and
   a progress bar toward beating it
-- **Personal trackers** for every user, each with its own share page (`/t/<slug>`), theme, links and
-  public/private setting
+- **Personal trackers** for every user (3 each by default, adjustable), each with its own share page
+  (`/t/<slug>`), theme, header effect, links and public/private setting
+- **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view and
+  log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers.
+- **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one
+- **Header effects**: Lightning (default), Thunderstorm, Rain, Snow, Aurora, Blood Drip, Toxic Slime,
+  Haunted Night, 8-Bit Loot, Synthwave Grid, Warp Speed, Glitch, Binary Rain, Radar Sweep, Packet Storm,
+  Firewall, Fireflies, Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks, and **Streak Mood**, which
+  changes with the count (on fire at 0 days, fireworks after a month). Three strengths; previews live.
 - **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
-- **Reset API keys** (admin-only), a **Slack slash command** (`/incident`) and an **MCP server** for AI
+- **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command** (`/incident`) and an **MCP server** for AI
   assistants, each with its own list of who may reset
 - **SANS ISC threat level** (Infocon) shown on the counter
 - **Themes**: Classic, Cyberpunk, Retro Gaming and Big Ten school colors, with optional **random
@@ -25,14 +32,33 @@ and a reset API you can call from scripts, monitoring tools or Slack.
 
 ## 👥 Roles and permissions
 
+**Site-wide accounts**
+
 | Can do | Visitor | Signed in | + Reset | + Settings | Admin |
 |---|:-:|:-:|:-:|:-:|:-:|
 | View counter, history, links, share pages | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Own trackers (create, edit, reset, delete) | | ✅ | ✅ | ✅ | ✅ |
+| Own trackers (create up to the limit, edit, reset, delete, people, API keys) | | ✅ | ✅ | ✅ | ✅ |
 | Change own password | | ✅ | ✅ | ✅ | ✅ |
 | Log an incident / undo the latest reset on the main tracker | | | ✅ | | ✅ |
-| Main tracker title, theme, rotation, ticker, feeds | | | | ✅ | ✅ |
+| Main tracker title, theme, header effect, rotation, ticker, feeds | | | | ✅ | ✅ |
 | Main tracker links, users, API keys, endpoints, database and backups, action log, clear record | | | | | ✅ |
+| All Trackers: turn trackers off, delete any tracker, set the trackers-per-person limit | | | | | ✅ |
+| See the footer text and source-code link | | | | | ✅ |
+
+**People on one tracker** (added from that tracker's 👥 People, or by an admin under Users)
+
+| Can do on that tracker | Member | Manager | Owner | Admin |
+|---|:-:|:-:|:-:|:-:|
+| View it, even if private; log an incident; undo the latest reset | ✅ | ✅ | ✅ | ✅ |
+| Edit name, theme, header effect, links; API keys; add people and change their role | | ✅ | ✅ | ✅ |
+| Delete the tracker | | | ✅ | ✅ |
+
+Accounts made for one tracker can't create trackers, can't get site-wide rights and are deleted with the
+tracker. An API key stops working if whoever made it loses the right to manage that tracker's keys.
+
+A tracker that's **turned off** keeps its data. Its page says it's off; nobody can reset or edit it (except
+admins editing), its API keys, Slack and MCP calls are refused, and no new trackers can be made while all
+trackers are off. The main tracker is never affected.
 
 ## 🛠️ Local development
 
@@ -76,7 +102,8 @@ set -a; source .env; set +a; npm run dev
 | `MCP_USER_HEADER` | | Header your MCP gateway puts the caller's identity in (default `X-User-Email`) |
 | `ADMIN_INITIAL_PASSWORD` | | Password for the `admin` account created on the very first start. Not set = a random one is printed in the log. Ignored once an admin exists. |
 | `DEFAULT_THEME` | | Theme for a new install and for new trackers (default `Matrix`; any theme name from the Theme menu) |
-| `FOOTER_TEXT` | | Text in the bottom-left footer, e.g. `Powered by Example Security Team` (default: none) |
+| `FOOTER_TEXT` | | Text in the bottom-left footer, shown only to signed-in admins, e.g. `Powered by Example Security Team` (default: none) |
+| `SOURCE_URL` | | `https://` link to your copy of the source code, shown in the footer to signed-in admins only (default: none) |
 | `LOGIN_COUNTRIES` | | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed. Not set = anywhere. |
 | `TRACKER_URL` | | Your custom domain, used by the wake-up workflow (default `https://<app>.fly.dev`) |
 | `TRACKER_TIMEZONE` | | IANA time zone the days tick over in at 6:00 AM, and that sets weekdays vs. weekends for uptime (default `America/New_York`) |
@@ -89,7 +116,7 @@ set -a; source .env; set +a; npm run dev
 | `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
 
 **Secrets** (`JWT_SECRET`, `SLACK_SIGNING_SECRET`, `ADMIN_INITIAL_PASSWORD`) go in `flyctl secrets set NAME=value`.
-**Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `LOGIN_COUNTRIES`, `TRACKER_URL`, `TRACKER_TIMEZONE`, the MCP and Slack lists) can go in the
+**Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `SOURCE_URL`, `LOGIN_COUNTRIES`, `TRACKER_URL`, `TRACKER_TIMEZONE`, the MCP and Slack lists) can go in the
 `[env]` section of `fly.toml`.
 
 ## 🚀 Deployment (Fly.io)
@@ -257,14 +284,23 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 
 | Method | Path | Body | Who |
 |---|---|---|---|
-| `GET` | `/api/my-counters` | | Signed in; your trackers |
-| `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in; up to 10 each (admins unlimited) |
-| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`) | Owner or admin |
-| `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker) |
-| `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, admin or shared reset access |
+| `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
+| `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level` | Owner, manager or admin |
+| `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
+| `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
 | `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
 | `POST` | `/api/counter/:id/streak/clear` | | Main tracker: admin. Others: owner or admin |
 | `POST` | `/api/counter/:id/increment` | | Admin; adds one day |
+
+### People on a tracker
+
+| Method | Path | Body | Who |
+|---|---|---|---|
+| `GET` | `/api/counter/:id/people` | | Owner, manager or admin |
+| `POST` | `/api/counter/:id/people` | `{username, password, role}`: `role` is `member` or `manager`; up to 25 per tracker | Same; creates an account that only works on this tracker |
+| `PATCH` | `/api/counter/:id/people/:userId` | `{role?, password?}` (password only for this tracker's own accounts) | Same; not for yourself |
+| `DELETE` | `/api/counter/:id/people/:userId` | | Same; a one-tracker account is deleted with its keys |
 
 ### Feeds
 
@@ -281,6 +317,7 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
+| `PUT` | `/api/header-effect` | `{effect, level}`: `effect` is one of `lightning, storm, rain, snow, aurora, blood, slime, haunted, arcade, synthwave, warp, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, mood, none`; `level` is `low`, `normal` or `high` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)
@@ -288,11 +325,22 @@ API keys are created by admins in the gear menu → 🔑 API Tokens. Each key be
 | Method | Path | Body |
 |---|---|---|
 | `GET` | `/api/users` | |
-| `POST` | `/api/users` | `{username, password, can_reset?, can_edit_settings?, is_admin?}`; password ≥ 14 characters |
+| `POST` | `/api/users` | `{username, password, can_reset?, can_edit_settings?, is_admin?}`, or `{username, password, scope_counter_id, role}` for an account that only works on one tracker; password ≥ 14 characters |
 | `PUT` | `/api/users/:id` | Any of `password, can_reset, can_edit_settings, is_admin`; a new password signs that user out |
 | `DELETE` | `/api/users/:id` | Also removes their API keys |
 
-### API keys (admin)
+### All trackers (admin)
+
+| Method | Path | Body |
+|---|---|---|
+| `GET` | `/api/admin/trackers` | → `{enabled, trackers: [...]}` with owner, people, key and incident counts |
+| `PUT` | `/api/admin/trackers` | `{enabled}`: turn every tracker except the main one on or off |
+| `PATCH` | `/api/admin/trackers/:id` | `{disabled}`: turn one tracker off or on |
+| `GET` / `PUT` | `/api/admin/limits` | `{max_trackers_per_user}`: 0–100, default 3 |
+
+Delete a tracker with `DELETE /api/counter/:id`.
+
+### API keys (admin, or a tracker's owner and managers for that tracker)
 
 | Method | Path | Body |
 |---|---|---|
