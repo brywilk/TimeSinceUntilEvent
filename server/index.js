@@ -753,10 +753,10 @@ function countdownFields(counter, now = new Date()) {
 }
 
 // Holidays: the site-wide list of switched-on holidays, and which one is on today
-// HOLIDAY_DATE=YYYY-MM-DD pretends it's that day for holidays only, to preview a holiday's look
+// HOLIDAY_DATE=YYYY-MM-DD (noon) or YYYY-MM-DDTHH:MM pretends it's then for holidays only, to preview a holiday's look
 const holidayNow = () => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(process.env.HOLIDAY_DATE || '');
-  return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date();
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(process.env.HOLIDAY_DATE || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 12, m[5] ? +m[5] : 0) : new Date();
 };
 async function siteHolidays() {
   const gs = await db.get('SELECT holiday_themes, holiday_set, holiday_dates, holiday_blend, holiday_colors FROM global_settings WHERE id = 1');

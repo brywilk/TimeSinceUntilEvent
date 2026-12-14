@@ -34,7 +34,7 @@ export const HOLIDAYS = [
   { id: 'halloween', name: 'Halloween', emoji: '🎃', theme: 'Halloween', effect: 'pumpkins', anchor: (y) => day(y, 10, 31), before: 30, after: 0 },   // all of October
   { id: 'thanksgiving', name: 'Thanksgiving (US)', emoji: '🦃', theme: 'Thanksgiving', effect: 'harvest', anchor: (y) => nthWeekday(y, 11, 4, 4), before: 3, after: 1 },
   { id: 'christmas', name: 'Christmas', emoji: '🎄', theme: 'Winter Holiday', effect: 'lights', anchor: (y) => day(y, 12, 25), before: 24, after: 6 },     // all of December
-  { id: 'hanukkah', name: 'Hanukkah', emoji: '🕎', theme: 'Hanukkah', effect: 'menorah', anchor: (y) => fromTable(HANUKKAH, y), before: 0, after: 8, len: 8, joins: true, moves: true },  // its menorah joins any holiday showing on its nights
+  { id: 'hanukkah', name: 'Hanukkah', emoji: '🕎', theme: 'Hanukkah', effect: 'menorah', anchor: (y) => fromTable(HANUKKAH, y), before: 0, after: 8, len: 8, joins: true, nights: true, nightOver: ['kwanzaa'], moves: true },  // its menorah joins any holiday showing on its nights, and it shows over Kwanzaa at night
   { id: 'diwali', name: 'Diwali', emoji: '🪔', theme: 'Diwali', effect: 'diyas', anchor: (y) => fromTable(DIWALI, y), before: 2, after: 2, moves: true },
   { id: 'lunar', name: 'Lunar New Year', emoji: '🏮', theme: 'Lunar New Year', effect: 'lanterns', anchor: (y) => fromTable(LUNAR_NEW_YEAR, y), before: 1, after: 2, moves: true },
   { id: 'easter', name: 'Easter', emoji: '🐣', theme: 'Spring Bloom', effect: 'eggs', anchor: (y) => easter(y), before: 2, after: 0, moves: true },
@@ -82,11 +82,17 @@ export const parseHolidaySet = (raw) => {
   return String(raw).split(',').map(s => s.trim()).filter(id => HOLIDAY_IDS.includes(id));
 };
 
-const shape = (h, o, today) => {
+// Night is 5 PM to 6 AM tracker time. A holiday counted in nights (Hanukkah) is still on the previous
+// night until 6 AM, so the candles stay right past midnight.
+export const NIGHT_START = 17, NIGHT_END = 6;
+const isNight = (now) => now.getHours() >= NIGHT_START || now.getHours() < NIGHT_END;
+
+const shape = (h, o, today, now = today) => {
   const out = { id: h.id, name: h.name, emoji: h.emoji, theme: h.theme, effect: h.effect, start: ymd(o.r[0]), end: ymd(o.r[1]) };
   // Which night/day of the holiday it is, counted from its main day (the menorah and kinara light that many candles)
   const n = Math.round((dateOnly(today) - o.anchor) / 86400000) + 1;
-  if (n >= 1) out.day = n;
+  const night = h.nights && now.getHours() < NIGHT_END ? n - 1 : n;
+  if (night >= 1) out.day = night;
   return out;
 };
 
@@ -113,15 +119,25 @@ function holidaysOn(enabledIds, today, dates) {
   return on.sort((a, b) => { for (let i = 0; i < 4; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i]; return 0; });
 }
 
+// On one of its actual nights (the morning after its last night still counts until 6 AM)
+const onItsNight = (x, today, now) => { const n = shape(x.h, x.o, today, now).day; return n >= 1 && n <= (x.h.len || 1); };
+
 // The holiday on now (only those switched on), or null. `also` lists any others it's sharing the day with.
 export function currentHoliday(enabledIds = HOLIDAY_IDS, now = new Date(), dates = {}) {
   const today = dateOnly(now);
-  const [best, ...rest] = holidaysOn(enabledIds, today, dates);
+  const list = holidaysOn(enabledIds, today, dates);
+  // At night a holiday counted in nights (Hanukkah) shows over the ones it lists (Kwanzaa) on its actual
+  // nights. Only switched-on holidays are in the list, so this only matters when both are switched on.
+  if (isNight(now) && list.length > 1) {
+    const i = list.findIndex(x => x.h.nightOver?.includes(list[0].h.id) && onItsNight(x, today, now));
+    if (i > 0) list.unshift(...list.splice(i, 1));
+  }
+  const [best, ...rest] = list;
   if (!best) return null;
-  const out = shape(best.h, best.o, today);
+  const out = shape(best.h, best.o, today, now);
   if (rest.length) out.also = rest.map(x => ({ id: x.h.id, name: x.h.name, emoji: x.h.emoji }));
   // Holidays that join in on their actual days even when another is showing (Hanukkah's menorah, lit for the night)
-  const joined = rest.filter(x => x.h.joins && x.distance === 0).map(x => ({ id: x.h.id, effect: x.h.effect, day: shape(x.h, x.o, today).day }));
+  const joined = rest.filter(x => x.h.joins && (x.h.nights ? onItsNight(x, today, now) : x.distance === 0)).map(x => ({ id: x.h.id, effect: x.h.effect, day: shape(x.h, x.o, today, now).day }));
   if (joined.length) out.joined = joined;
   return out;
 }

@@ -142,6 +142,10 @@ You can change how many days each one shows before and after its main day (0–6
 the change repeats every year, even for holidays whose date moves. Dates that move (Lunar New Year,
 Diwali, Hanukkah, Easter) are built in through 2030–2035.
 
+**Only switched-on holidays count.** A holiday you've unchecked never shows, never wins or loses an overlap,
+and never joins in; the others behave as if it weren't there. So with Kwanzaa unchecked, Hanukkah shows
+all day on its nights, and with Hanukkah unchecked there's no menorah.
+
 **When holidays share days**, only one shows. They're compared in this order:
 
 1. **Its actual day beats a lead-up day.** A holiday on its actual day(s) wins over one that's only
@@ -149,6 +153,10 @@ Diwali, Hanukkah, Easter) are built in through 2030–2035.
 2. **The shorter one.** If both are on their actual days, the one with fewer actual days wins, so a
    one-day holiday isn't hidden by a week-long one.
 3. Then the shorter range, then the order in the table above.
+
+**Hanukkah wins at night over Kwanzaa.** When both are on, Kwanzaa shows during the day and Hanukkah
+from 5 PM to 6 AM (tracker time), since its candles are lit at night. A Hanukkah night lasts until 6 AM, so
+the candle count doesn't change at midnight.
 
 **Hanukkah joins in.** On each of its eight nights its menorah is drawn alongside whatever holiday is
 showing, lit for that night (next to the kinara during Kwanzaa).
@@ -160,12 +168,12 @@ What this means with the defaults:
 | October | Halloween, except Diwali on its days when they overlap (e.g. Oct 27–30, 2027) |
 | December | Christmas, except Hanukkah's nights, Kwanzaa (Dec 26 – 30) and New Year's Eve |
 | Dec 25 during Hanukkah | Christmas, with the lit menorah |
-| Dec 26 – 30 during Hanukkah | Kwanzaa, with the lit menorah |
+| Dec 26 – 30 during Hanukkah | Kwanzaa by day (with the lit menorah), Hanukkah from 5 PM to 6 AM |
 | Dec 31 – Jan 1 | New Year's (with the menorah if it's still Hanukkah) |
 | Feb 13 – 14 if Lunar New Year is close | Each on its own day |
 
 The Holidays page shows which holiday is on now, and marks any others on that day as **also today**.
-To preview a date, see `HOLIDAY_DATE` under [Settings and previews](#settings-and-previews).
+To preview a date or time (e.g. `HOLIDAY_DATE=2027-12-26T20:00`), see `HOLIDAY_DATE` under [Settings and previews](#settings-and-previews).
 
 ## 👥 Roles and permissions
 
@@ -321,7 +329,7 @@ HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
 | `CONFIG_DIR` | | Where the app saves a database location chosen in the app (default `./data`) |
 | `MAX_RESTORE_UPLOAD` | | Largest database file accepted for restore by upload (default `200mb`) |
 | `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
-| `HOLIDAY_DATE` | | For testing only: `YYYY-MM-DD` makes holidays act as if it were that day, to preview a holiday's theme and effects (default: today) |
+| `HOLIDAY_DATE` | | For testing only: `YYYY-MM-DD` (noon) or `YYYY-MM-DDTHH:MM` makes holidays act as if it were then, to preview a holiday's theme and effects (default: today) |
 
 **Secrets** (`JWT_SECRET`, `SLACK_SIGNING_SECRET`, `ADMIN_INITIAL_PASSWORD`) go in `flyctl secrets set NAME=value`.
 **Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `SOURCE_URL`, `LOGIN_COUNTRIES`, `TRACKER_URL`, `TRACKER_TIMEZONE`, the MCP and Slack lists) can go in the

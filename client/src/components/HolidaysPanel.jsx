@@ -82,7 +82,7 @@ export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects })
           <>
             <span className="today-emoji">{data.current.emoji}</span>
             <div><strong>{data.current.name}</strong> is on now<div className="api-hint">until {shortRange(data.current.end, data.current.end)}</div>
-              {data.current.also?.length > 0 && <div className="api-hint">Also today: {data.current.also.map(a => `${a.emoji} ${a.name}`).join(', ')}. When holidays share days, the one on its actual day shows (the shorter one if both are).</div>}</div>
+              {data.current.also?.length > 0 && <div className="api-hint">Also today: {data.current.also.map(a => `${a.emoji} ${a.name}`).join(', ')}. When holidays share days, the one on its actual day shows (the shorter one if both are), and Hanukkah shows over Kwanzaa from 5 PM to 6 AM. Switched-off holidays never count.</div>}</div>
           </>
         ) : (
           <>
