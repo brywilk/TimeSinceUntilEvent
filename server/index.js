@@ -76,6 +76,7 @@ async function initDb(path = dbLocation().path) {
     { table: 'counters', column: 'title_style', definition: "TEXT DEFAULT 'match'" },
     { table: 'counters', column: 'title_icons', definition: "TEXT DEFAULT 'effect'" },
     { table: 'counters', column: 'count_mode', definition: "TEXT DEFAULT 'since'" },
+    { table: 'counters', column: 'count_unit', definition: "TEXT DEFAULT 'days'" },
     { table: 'counters', column: 'target_date', definition: 'TEXT' },
     { table: 'counters', column: 'target_label', definition: 'TEXT' },
     { table: 'counters', column: 'countdown_from', definition: 'TEXT' },
@@ -193,6 +194,15 @@ async function initDb(path = dbLocation().path) {
     console.error('reset_history table error:', err.message);
   }
 
+  // Which ticket (from a ticketing system) logged a reset, so the same ticket never resets twice
+  try {
+    const cols = await db.all('PRAGMA table_info(reset_history)');
+    if (!cols.some(c => c.name === 'ticket_ref')) await db.run('ALTER TABLE reset_history ADD COLUMN ticket_ref TEXT');
+    await db.run('CREATE INDEX IF NOT EXISTS idx_reset_history_ticket ON reset_history(counter_id, ticket_ref)');
+  } catch (err) {
+    console.error('reset_history ticket_ref error:', err.message);
+  }
+
   // Add URL column to security_events if missing
   try {
     const columns = await db.all(`PRAGMA table_info(security_events)`);
@@ -270,9 +280,10 @@ async function loadSessionUser(row) {
 // Permissions are re-read from the DB on every request so demotions/deletions take effect immediately
 const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  // API keys (dsli_...) sent as a Bearer token are handled by the /api/v1 routes, not as sessions
-  if (!token || token.startsWith('dsli_')) return next();
+  const [scheme, token] = String(authHeader || '').split(' ');
+  // API keys (dsli_...) sent as a Bearer token, and Basic auth (the ticket webhook), are handled by
+  // the /api/v1 routes, not as sessions
+  if (!token || token.startsWith('dsli_') || /^basic$/i.test(scheme)) return next();
 
   let payload;
   try {
@@ -765,10 +776,20 @@ const effectProblem = (effect, level, background, backgroundLevel) =>
 // Count mode: 'since' counts up from the last incident; 'until' counts down to a target date.
 // The countdown uses the same 6:00 AM rollover: the target day "arrives" at 6:00 AM.
 const COUNT_MODES = ['since', 'until'];
+// Count unit: 'days' (default) shows the day count; 'hours' shows whole hours instead
+// (since the last reset, or until the target day's rollover). Days still drive records and rollovers.
+const COUNT_UNITS = ['days', 'hours'];
+const HOUR_MS = 60 * 60 * 1000;
 function countdownFields(counter, now = new Date()) {
-  if (counter?.count_mode !== 'until' || !counter.target_date) return { count_mode: 'since' };
+  const count_unit = counter?.count_unit === 'hours' ? 'hours' : 'days';
+  if (counter?.count_mode !== 'until' || !counter.target_date) {
+    const hours_since = counter?.last_reset_time
+      ? Math.max(0, Math.floor((now - fromSqliteUtc(counter.last_reset_time)) / HOUR_MS))
+      : (counter?.days_since || 0) * 24;
+    return { count_mode: 'since', count_unit, hours_since };
+  }
   const [y, m, d] = counter.target_date.split('-').map(Number);
-  const target = new Date(y, m - 1, d, 6, 0, 0);
+  const target = new Date(y, m - 1, d, ROLLOVER.h, ROLLOVER.m, 0);
   const until = now < target ? rolloverBoundariesBetween(now, target) : 0;
   const past = now >= target ? rolloverBoundariesBetween(target, now) : 0;
   const from = counter.countdown_from ? fromSqliteUtc(counter.countdown_from) : null;
@@ -779,7 +800,11 @@ function countdownFields(counter, now = new Date()) {
     days_until: until,
     days_past: past,
     countdown_total: from && from < target ? Math.max(1, rolloverBoundariesBetween(from, target)) : null,
-    target_status: until > 0 ? 'ahead' : past === 0 ? 'today' : 'passed'
+    target_status: until > 0 ? 'ahead' : past === 0 ? 'today' : 'passed',
+    count_unit,
+    hours_until: now < target ? Math.ceil((target - now) / HOUR_MS) : 0,
+    hours_past: now >= target ? Math.floor((now - target) / HOUR_MS) : 0,
+    countdown_total_hours: from && from < target ? Math.max(1, Math.ceil((target - from) / HOUR_MS)) : null
   };
 }
 
@@ -1214,9 +1239,12 @@ app.put('/api/counter/:id/count-mode', async (req, res) => {
     if (!allowed) return res.status(403).json({ error: counter.is_global ? 'Settings permission required' : 'Only the owner, a manager or an admin can change how this tracker counts' });
     if (await offForChanges(req.user, counter, res)) return;
 
-    const mode = req.body?.mode;
+    const mode = req.body?.mode ?? (counter.count_mode === 'until' ? 'until' : 'since');
     if (!COUNT_MODES.includes(mode)) return res.status(400).json({ error: 'Mode must be since or until' });
+    const unit = req.body?.unit;
+    if (unit !== undefined && !COUNT_UNITS.includes(unit)) return res.status(400).json({ error: 'Unit must be days or hours' });
     const updates = { count_mode: mode };
+    if (unit !== undefined) updates.count_unit = unit;
     if (req.body.target_label !== undefined) updates.target_label = String(req.body.target_label || '').trim().slice(0, 80) || null;
     if (mode === 'until') {
       const raw = req.body.target_date ?? counter.target_date;
@@ -1236,7 +1264,8 @@ app.put('/api/counter/:id/count-mode', async (req, res) => {
     const after = await db.get('SELECT * FROM counters WHERE id = ?', [counter.id]);
     const info = countdownFields(after);
     await logAction(req.user.id, 'COUNT_MODE_SET', `${counter.is_global ? 'Main tracker' : counter.name}: ` +
-      (mode === 'until' ? `counting down to ${after.target_date}${after.target_label ? ` (${after.target_label})` : ''}` : 'counting days since the last incident'), getClientIp(req));
+      (mode === 'until' ? `counting down to ${after.target_date}${after.target_label ? ` (${after.target_label})` : ''}` : 'counting since the last incident') +
+      ` in ${info.count_unit}`, getClientIp(req));
     res.json({ success: true, ...info });
   } catch (err) {
     res.status(500).json({ error: 'Failed to change the count mode' });
@@ -2040,11 +2069,11 @@ const agoText = (m) => m < 1 ? 'less than a minute ago' : `${plural(m, 'minute')
 const apiResetTimes = new Map();
 const resetTooSoon = (tokId) => Date.now() - (apiResetTimes.get(tokId) || 0) < 60 * 1000;
 
-async function apiReset(tok, counter, reason, ip, via = 'API') {
+async function apiReset(tok, counter, reason, ip, via = 'API', ticketRef = null) {
   apiResetTimes.set(tok.id, Date.now());
-  await performReset(counter, tok.user_id, reason);
+  await performReset(counter, tok.user_id, reason, ticketRef);
   await db.run('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?', [tok.id]);
-  const type = { Slack: 'SLACK_RESET', MCP: 'MCP_RESET' }[via] || 'API_RESET';
+  const type = { Slack: 'SLACK_RESET', MCP: 'MCP_RESET', Ticket: 'TICKET_RESET' }[via] || 'API_RESET';
   await logAction(tok.user_id, type, `${counter.name} via ${via} key "${tok.name}": ${reason}`, ip);
 }
 
@@ -2090,9 +2119,10 @@ const trackerStatusFields = (counter) => ({
 const countdownText = (st, label) => {
   const what = st.target_label || label || 'the target date';
   const date = new Date(`${st.target_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  if (st.target_status === 'ahead') return `${plural(st.days_until, 'day')} until ${what} (${date})`;
+  const hrs = st.count_unit === 'hours';
+  if (st.target_status === 'ahead') return `${hrs ? plural(st.hours_until, 'hour') : plural(st.days_until, 'day')} until ${what} (${date})`;
   if (st.target_status === 'today') return `${what} is today (${date})`;
-  return `${what} was ${plural(st.days_past, 'day')} ago (${date})`;
+  return `${what} was ${hrs ? plural(st.hours_past, 'hour') : plural(st.days_past, 'day')} ago (${date})`;
 };
 
 // POST /api/v1/reset   header X-API-Key: dsli_...   body {"reason": "..."}
@@ -2138,6 +2168,105 @@ app.get('/api/v1/history', async (req, res) => {
     res.status(500).json({ error: 'History failed' });
   }
 });
+
+// ---- Ticketing systems (TeamDynamix, ServiceNow, Jira Service Management, Freshservice, Zendesk...) ----
+// POST /api/v1/ticket   header X-API-Key: dsli_... (or Authorization: Bearer dsli_..., or Basic with the key
+// as the password)   body: the ticket as JSON. A ticket resets the key's tracker once: the same ticket
+// sent again (an update, a retry) is recognized by its id and not logged twice.
+// Optional filters, for every tracker: TICKET_RESET_PRIORITIES and TICKET_RESET_TYPES (comma-separated,
+// case-insensitive). When set, only tickets whose priority / type is on the list reset; the rest are ignored.
+const csvEnv = (name) => String(process.env[name] || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+
+function ticketApiKey(req) {
+  if (req.headers['x-api-key']) return String(req.headers['x-api-key']);
+  const auth = String(req.headers.authorization || '');
+  const bearer = /^Bearer\s+(\S+)$/i.exec(auth);
+  if (bearer) return bearer[1];
+  const basic = /^Basic\s+(\S+)$/i.exec(auth);
+  if (basic) {
+    const decoded = Buffer.from(basic[1], 'base64').toString('utf8');
+    const pass = decoded.slice(decoded.indexOf(':') + 1);
+    return pass.startsWith('dsli_') ? pass : decoded.split(':')[0];
+  }
+  return null;
+}
+
+// Pull the usual fields out of whatever shape the ticketing system sends. Field names are matched
+// without regard to case, spaces or underscores, and looked for at the top level and in a nested
+// ticket / issue / issue.fields / data / record object. {name: ...} values (e.g. Jira's priority) use the name.
+const TICKET_FIELDS = {
+  id: ['id', 'ticketid', 'ticket_id', 'ticketnumber', 'number', 'key', 'ticket'],
+  title: ['title', 'subject', 'summary', 'shortdescription', 'name'],
+  priority: ['priority', 'priorityname', 'severity', 'urgency', 'impact'],
+  type: ['type', 'typename', 'tickettype', 'category', 'issuetype', 'classification'],
+  status: ['status', 'statusname', 'state'],
+  url: ['url', 'link', 'ticketurl', 'uri', 'weburl', 'htmlurl'],
+  source: ['source', 'system', 'app', 'application']
+};
+function ticketFields(body) {
+  const norm = (k) => String(k).toLowerCase().replace(/[\s_-]/g, '');
+  const scopes = [body, body?.ticket, body?.issue, body?.issue?.fields, body?.data, body?.record]
+    .filter(o => o && typeof o === 'object' && !Array.isArray(o));
+  const text = (v) => {
+    if (v && typeof v === 'object') v = v.name ?? v.value ?? v.display_value ?? v.id;
+    return v == null || typeof v === 'object' ? '' : String(v).trim();
+  };
+  const out = {};
+  for (const [field, names] of Object.entries(TICKET_FIELDS)) {
+    out[field] = '';
+    for (const scope of scopes) {
+      const hit = Object.keys(scope).find(k => names.includes(norm(k)) && text(scope[k]));
+      if (hit) { out[field] = text(scope[hit]); break; }
+    }
+  }
+  if (out.url && !/^https?:\/\//i.test(out.url)) out.url = '';
+  return {
+    id: out.id.slice(0, 80), title: out.title.replace(/\s+/g, ' ').slice(0, 140),
+    priority: out.priority.slice(0, 40), type: out.type.slice(0, 60), status: out.status.slice(0, 40),
+    url: out.url.slice(0, 300), source: (out.source || 'Ticket').replace(/\s+/g, ' ').slice(0, 40)
+  };
+}
+
+const ticketBody = express.urlencoded({ extended: false, limit: '100kb' });
+app.post('/api/v1/ticket', ticketBody, async (req, res) => {
+  try {
+    const key = ticketApiKey(req);
+    if (!key) return res.status(401).json({ error: 'Missing API key (X-API-Key header, Bearer token or Basic password)' });
+    const found = await resolveApiKey(key);
+    if (found.error) return res.status(found.status).json({ error: found.error });
+    const { tok, counter } = found;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const t = ticketFields(body);
+    const dryRun = ['1', 'true', 'yes'].includes(String(body.dry_run ?? req.query.dry_run ?? '').toLowerCase());
+    const tracker = counter.is_global ? 'Main tracker' : counter.name;
+    const ticket = { source: t.source, id: t.id || null, title: t.title || null, priority: t.priority || null, type: t.type || null, status: t.status || null, url: t.url || null };
+    const ignore = (why) => res.json({ success: true, reset: false, ignored: true, why, tracker, ticket, ...(dryRun ? { dry_run: true } : {}) });
+
+    if (!t.id && !t.title) return res.status(400).json({ error: 'The ticket needs an id or a title' });
+    if (counter.count_mode === 'until') return ignore('This tracker is counting down to a date, so tickets do not reset it');
+    const priorities = csvEnv('TICKET_RESET_PRIORITIES'), types = csvEnv('TICKET_RESET_TYPES');
+    if (priorities.length && !priorities.includes(t.priority.toLowerCase())) return ignore(`Priority "${t.priority || 'none'}" is not on TICKET_RESET_PRIORITIES`);
+    if (types.length && !types.includes(t.type.toLowerCase())) return ignore(`Type "${t.type || 'none'}" is not on TICKET_RESET_TYPES`);
+
+    const label = `${t.source} ticket${t.id ? ` ${t.id.startsWith('#') ? '' : '#'}${t.id}` : ''}`;
+    const reason = `${label}${t.title ? `: ${t.title}` : ''}${t.priority ? ` (${t.priority})` : ''}`.slice(0, 200);
+    const ref = t.id ? `${t.source.toLowerCase()}:${t.id.toLowerCase()}` : null;
+
+    const already = ref
+      ? await db.get('SELECT reset_at FROM reset_history WHERE counter_id = ? AND ticket_ref = ? ORDER BY id DESC LIMIT 1', [counter.id, ref])
+      : null;
+    const dup = already ? { reset_at: fromSqliteUtc(already.reset_at).toISOString() } : await duplicateReset(counter.id, reason);
+    if (dup) return res.json({ success: true, reset: false, duplicate: true, tracker, ticket, reason, logged_at: dup.reset_at, message: 'This ticket was already logged; not reset again' });
+    if (dryRun) return res.json({ success: true, reset: false, dry_run: true, would_reset: true, tracker, ticket, reason });
+    if (resetTooSoon(tok.id)) return res.set('Retry-After', '60').status(429).json({ error: 'One reset per minute per key; send it again in a minute (it will not be logged twice)' });
+
+    await apiReset(tok, counter, reason, getClientIp(req), 'Ticket', ref);
+    res.json({ success: true, reset: true, tracker, days_since: 0, ticket, reason });
+  } catch (err) {
+    res.status(500).json({ error: 'Ticket failed' });
+  }
+});
+app.all('/api/v1/ticket', (req, res) => res.set('Allow', 'POST').status(405).json({ error: 'Use POST' }));
 
 // ---- Slack slash command ----
 // Slack can't send custom headers, so the tracker's API key goes in the URL (?key=dsli_...).
@@ -2195,7 +2324,7 @@ app.post('/api/v1/slack', slackBody, async (req, res) => {
         : 'never';
       if (st.count_mode === 'until') return slackReply(res, `:calendar: *${st.tracker}: ${countdownText(st)}*`);
       const icon = st.days_since === 0 ? ':rotating_light:' : ':white_check_mark:';
-      return slackReply(res, `${icon} *${st.tracker}: ${st.days_since} day${st.days_since === 1 ? '' : 's'}* since the last incident\n` +
+      return slackReply(res, `${icon} *${st.tracker}: ${st.count_unit === 'hours' ? plural(st.hours_since, 'hour') : plural(st.days_since, 'day')}* since the last incident\n` +
         `Longest streak: ${st.longest_streak} day${st.longest_streak === 1 ? '' : 's'} · Last incident: ${when} · SANS ISC: ${st.threat_level.toUpperCase()}`);
     }
 
@@ -2296,7 +2425,7 @@ async function mcpCallTool(name, args, ctx) {
     await ensureIncrements();
     const st = trackerStatus(await db.get('SELECT * FROM counters WHERE id = ?', [tok.counter_id]));
     if (st.count_mode === 'until') return mcpText(`${st.tracker} is counting down: ${countdownText(st)}.`, st);
-    return mcpText(`${st.tracker}: ${plural(st.days_since, 'day')} since the last incident. Longest streak: ${plural(st.longest_streak, 'day')}. ` +
+    return mcpText(`${st.tracker}: ${st.count_unit === 'hours' ? plural(st.hours_since, 'hour') : plural(st.days_since, 'day')} since the last incident. Longest streak: ${plural(st.longest_streak, 'day')}. ` +
       `Last incident: ${easternTime(st.last_reset_time)}. SANS ISC threat level: ${st.threat_level}.`, st);
   }
   if (name === 'list_recent_incidents') {
@@ -2402,6 +2531,7 @@ app.get('/api/admin/integrations', async (req, res) => {
       user_header: process.env.MCP_USER_HEADER || 'X-User-Email',
       protocol_versions: MCP_PROTOCOL_VERSIONS
     },
+    tickets: { reset_priorities: csvEnv('TICKET_RESET_PRIORITIES'), reset_types: csvEnv('TICKET_RESET_TYPES') },
     reset_rate_limit_seconds: 60,
     duplicate_window_minutes: DUPLICATE_WINDOW_MS / 60000
   });
@@ -2882,7 +3012,7 @@ function startKeepAwake() {
 
 // Reset a counter to 0. The state before the reset is saved on the history row so it can be undone,
 // and the streak that's ending becomes the record if it beats it.
-async function performReset(counter, userId, reason) {
+async function performReset(counter, userId, reason, ticketRef = null) {
   const prev = {
     days_since: counter.days_since,
     last_reset_time: counter.last_reset_time,
@@ -2896,8 +3026,8 @@ async function performReset(counter, userId, reason) {
   );
   await db.run('UPDATE counters SET days_since = 0, last_reset_time = CURRENT_TIMESTAMP WHERE id = ?', [counter.id]);
   await db.run(
-    'INSERT INTO reset_history (counter_id, user_id, reason, prev_state) VALUES (?, ?, ?, ?)',
-    [counter.id, userId, reason, JSON.stringify(prev)]
+    'INSERT INTO reset_history (counter_id, user_id, reason, prev_state, ticket_ref) VALUES (?, ?, ?, ?, ?)',
+    [counter.id, userId, reason, JSON.stringify(prev), ticketRef]
   );
 }
 

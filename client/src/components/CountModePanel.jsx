@@ -18,33 +18,44 @@ export function daysUntil(ymd, now = new Date(), rollover = '06:00') {
   if (now < start) start.setDate(start.getDate() - 1);
   return Math.round((target - start) / 86400000);
 }
+// Whole hours left until the target day's rollover time (rounded up, like the tracker)
+export function hoursUntil(ymd, now = new Date(), rollover = '06:00') {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const [rh, rm] = rollover.split(':').map(Number);
+  return Math.max(0, Math.ceil((new Date(y, m - 1, d, rh, rm, 0) - now) / 3600000));
+}
 const prettyDate = (ymd) => new Date(`${ymd}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
 // Count up from the last incident, or down to a date. counterId is 'global' or a tracker id.
 export default function CountModePanel({ counterId, current, fallbackLabel, onSaved, flash, fail }) {
   const rollover = useRollover();
   const savedMode = current?.count_mode === 'until' ? 'until' : 'since';
+  const savedUnit = current?.count_unit === 'hours' ? 'hours' : 'days';
   const [mode, setMode] = useState(savedMode);
+  const [unit, setUnit] = useState(savedUnit);
   const [date, setDate] = useState(current?.target_date || '');
   const [label, setLabel] = useState(current?.target_label || '');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setMode(savedMode);
+    setUnit(savedUnit);
     setDate(current?.target_date || '');
     setLabel(current?.target_label || '');
-  }, [savedMode, current?.target_date, current?.target_label]);
+  }, [savedMode, savedUnit, current?.target_date, current?.target_label]);
 
-  const changed = mode !== savedMode || (mode === 'until' && (date !== (current?.target_date || '') || label !== (current?.target_label || '')));
+  const Unit = unit === 'hours' ? 'Hours' : 'Days';
+  const changed = mode !== savedMode || unit !== savedUnit || (mode === 'until' && (date !== (current?.target_date || '') || label !== (current?.target_label || '')));
   const days = mode === 'until' && date ? daysUntil(date, new Date(), rollover) : null;
   const what = label.trim() || fallbackLabel || 'the date';
+  const hoursLeft = mode === 'until' && date ? hoursUntil(date, new Date(), rollover) : null;
 
   const save = async () => {
     setBusy(true);
     try {
-      const res = await axios.put(`/api/counter/${counterId}/count-mode`, mode === 'until' ? { mode, target_date: date, target_label: label } : { mode });
+      const res = await axios.put(`/api/counter/${counterId}/count-mode`, mode === 'until' ? { mode, unit, target_date: date, target_label: label } : { mode, unit });
       window.dispatchEvent(new Event('counter-refresh'));
       await onSaved?.(res.data);
-      flash(mode === 'until' ? `Counting down to ${prettyDate(date)}` : say('Counting days since the last incident'));
+      flash(mode === 'until' ? `Counting down to ${prettyDate(date)} in ${unit}` : say(`Counting ${unit} since the last incident`));
     } catch (err) {
       fail(err, 'Failed to change the count');
     } finally {
@@ -56,11 +67,23 @@ export default function CountModePanel({ counterId, current, fallbackLabel, onSa
     <div className="count-mode">
       <div className="segmented" role="radiogroup" aria-label="How the tracker counts">
         <button type="button" role="radio" aria-checked={mode === 'since'} className={mode === 'since' ? 'on' : ''} onClick={() => setMode('since')} disabled={busy}>
-          <span className="seg-icon">▲</span> Days Since
+          <span className="seg-icon">▲</span> {Unit} Since
         </button>
         <button type="button" role="radio" aria-checked={mode === 'until'} className={mode === 'until' ? 'on' : ''} onClick={() => setMode('until')} disabled={busy}>
-          <span className="seg-icon">▼</span> Days Until
+          <span className="seg-icon">▼</span> {Unit} Until
         </button>
+      </div>
+      <div className="settings-group">
+        <label>Count in</label>
+        <div className="segmented" role="radiogroup" aria-label="Count in days or hours">
+          <button type="button" role="radio" aria-checked={unit === 'days'} className={unit === 'days' ? 'on' : ''} onClick={() => setUnit('days')} disabled={busy}>Days</button>
+          <button type="button" role="radio" aria-checked={unit === 'hours'} className={unit === 'hours' ? 'on' : ''} onClick={() => setUnit('hours')} disabled={busy}>Hours</button>
+        </div>
+        <div className="api-hint">
+          {unit === 'days'
+            ? 'The number goes up (or down) once a day, at the rollover time.'
+            : say('The number shows whole hours since the last incident (or until the date), updating every hour. The longest streak stays in days.')}
+        </div>
       </div>
       <p className="api-hint">
         {mode === 'since'
@@ -80,14 +103,14 @@ export default function CountModePanel({ counterId, current, fallbackLabel, onSa
           </div>
           {date && (
             <div className="preview-line" aria-live="polite">
-              <strong>{days}</strong> {days === 1 ? 'day' : 'days'} until {what} · {prettyDate(date)}
+              <strong>{unit === 'hours' ? hoursLeft : days}</strong> {unit === 'hours' ? (hoursLeft === 1 ? 'hour' : 'hours') : (days === 1 ? 'day' : 'days')} until {what} · {prettyDate(date)}
             </div>
           )}
         </>
       )}
       {changed && (
         <div className="pw-row">
-          <button type="button" onClick={() => { setMode(savedMode); setDate(current?.target_date || ''); setLabel(current?.target_label || ''); }} disabled={busy}>✕ Cancel</button>
+          <button type="button" onClick={() => { setMode(savedMode); setUnit(savedUnit); setDate(current?.target_date || ''); setLabel(current?.target_label || ''); }} disabled={busy}>✕ Cancel</button>
           <button type="button" className="primary" onClick={save} disabled={busy || (mode === 'until' && !date)}>{busy ? 'Saving…' : '✓ Save'}</button>
         </div>
       )}

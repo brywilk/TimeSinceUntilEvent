@@ -139,6 +139,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Hours can run to 4-5 digits: shrink so they stay inside the card */
+.big-number.is-long { font-size: clamp(4em, 13vw, 7em); letter-spacing: 2px; }
+
 .is-critical .big-number {
   -webkit-text-stroke-color: var(--danger-color);
   text-shadow:
@@ -397,6 +400,7 @@
 /* Short screens (laptops): tighten so the whole panel fits without scrolling */
 @media (max-height: 900px) and (min-width: 601px) {
   .big-number { font-size: clamp(5em, 16vh, 8em); }
+  .big-number.is-long { font-size: clamp(3.5em, 11vh, 6em); }
   .counter-display { margin: 14px 0 4px; gap: 6px; }
   .record-banner { padding: 10px 40px; }
   .record-progress { margin-top: 14px; }

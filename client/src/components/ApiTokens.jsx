@@ -40,6 +40,8 @@ export default function ApiTokens({ counterId, onChange }) {
   const origin = window.location.origin;
   const curl = created &&
     `curl -X POST ${origin}/api/v1/reset \\\n  -H "X-API-Key: ${created.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"reason":"Describe the incident"}'`;
+  const ticketCfg = created &&
+    `URL:    ${origin}/api/v1/ticket   (POST, JSON)\nHeader: X-API-Key: ${created.token}\nBody:   {"id": "{ticket id}", "title": "{title}", "priority": "{priority}", "source": "Helpdesk"}`;
   const slackUrl = created && `${origin}/api/v1/slack?key=${created.token}`;
   const mcpConfig = created && `URL:    ${origin}/api/v1/mcp\nHeader: X-API-Key: ${created.token}`;
 
@@ -65,6 +67,8 @@ export default function ApiTokens({ counterId, onChange }) {
           <code className="token-value">{created.token}</code>
           <div className="token-use">Reset from a script</div>
           <pre className="token-curl">{curl}</pre>
+          <div className="token-use">Ticketing system webhook</div>
+          <pre className="token-curl">{ticketCfg}</pre>
           <div className="token-use">Slack slash command Request URL</div>
           <pre className="token-curl">{slackUrl}</pre>
           <div className="token-use">MCP gateway</div>
@@ -72,6 +76,7 @@ export default function ApiTokens({ counterId, onChange }) {
           <div className="token-actions">
             <button onClick={() => copy(created.token, 'token')}>{copyLabel('token', 'Copy token')}</button>
             <button onClick={() => copy(curl, 'curl')}>{copyLabel('curl', 'Copy curl')}</button>
+            <button onClick={() => copy(`${origin}/api/v1/ticket`, 'ticket')}>{copyLabel('ticket', 'Copy ticket URL')}</button>
             <button onClick={() => copy(slackUrl, 'slack')}>{copyLabel('slack', 'Copy Slack URL')}</button>
             <button onClick={() => copy(`${origin}/api/v1/mcp`, 'mcp')}>{copyLabel('mcp', 'Copy MCP URL')}</button>
             <button onClick={() => setCreated(null)}>Done</button>

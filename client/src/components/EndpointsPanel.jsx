@@ -49,6 +49,16 @@ export default function EndpointsPanel({ fail }) {
       <Endpoint id="status" method="GET" path="/api/v1/status" note="Header X-API-Key" />
       <Endpoint id="history" method="GET" path="/api/v1/history?limit=10" note="Header X-API-Key" />
 
+      <h4>Ticketing systems</h4>
+      <Endpoint id="ticket" method="POST" path="/api/v1/ticket" note={'Header X-API-Key (or Bearer, or Basic with the key as password) · body: the ticket as JSON, e.g. {"id": "1234", "title": "...", "priority": "High"}. Each ticket resets once.'} />
+      {info?.tickets && (
+        <Status ok>
+          {info.tickets.reset_priorities.length || info.tickets.reset_types.length
+            ? `Only tickets with ${[info.tickets.reset_priorities.length && `priority ${info.tickets.reset_priorities.join(', ')}`, info.tickets.reset_types.length && `type ${info.tickets.reset_types.join(', ')}`].filter(Boolean).join(' and ')} reset`
+            : 'Every ticket resets (set TICKET_RESET_PRIORITIES or TICKET_RESET_TYPES to limit)'}
+        </Status>
+      )}
+
       <h4>Slack</h4>
       <Endpoint id="slack" method="POST" path="/api/v1/slack?key=dsli_…" note="Slash command Request URL. Put the key in the URL; Slack can't send headers." />
       {slack && (

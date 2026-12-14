@@ -26,7 +26,7 @@ as one small Docker container or a plain Node process.
 - [Configuration](#️-configuration)
 - [Deploying](#-deploying)
 - [Database and backups](#️-database-and-backups)
-- [API](#-api), [Slack](#-slack-setup), [MCP](#-mcp-setup)
+- [API](#-api), [Ticketing systems](#-ticketing-systems), [Slack](#-slack-setup), [MCP](#-mcp-setup)
 - [Troubleshooting](#-troubleshooting)
 - [Security checks](#️-security-checks)
 - [Contributing](#-contributing), [Security](#-security), [License](#-license)
@@ -92,6 +92,9 @@ To put it online, see [Deploying](#-deploying).
 - **Days Until**: any tracker can count down to a date instead (an audit, a launch, a holiday), with a
   label such as "SOC 2 Audit" and a progress bar. On the day it celebrates; afterwards it shows how long
   ago the date was. Switch back to Days Since at any time.
+- **Days or hours**: a **Count in Days / Hours** toggle (gear → Count & Reset, or a tracker's Count tab).
+  **Days** is the default. **Hours** shows whole hours since the last reset ("77 HOURS SINCE LAST"), or
+  hours left until a countdown's date, and updates every hour. Records and the daily rollover stay in days.
 - **Start date**: say when the current streak began and the count is worked out from it. The record
   updates when that streak ends.
 - **History** with reasons, 10 to a page, newest first. Open it from the gear menu or by **clicking the
@@ -135,7 +138,7 @@ To put it online, see [Deploying](#-deploying).
   Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain.
 - **Title icons**: the emoji beside the name follow the header effect (⚠️ for lightning, 🌋 for volcano,
   🎄 for string lights…), or use the title's own emoji, or none.
-- **Holiday mode**: 16 holidays, each with its own effect, drawn in your theme's colors. See
+- **Holiday mode**: 17 holidays, each with its own effect, drawn in your theme's colors. See
   [Holidays](#-holidays).
 
 ### The menu
@@ -153,6 +156,10 @@ To put it online, see [Deploying](#-deploying).
 - **API keys** for scripts and alerts (admins, and a tracker's owner and managers for that tracker), a
   **Slack slash command** (`/incident`) and an **MCP server** for AI assistants, each with its own list of
   who may reset. All three report a countdown when a tracker is counting down.
+- A **ticketing-system webhook** (`POST /api/v1/ticket`): TeamDynamix, ServiceNow, Jira Service Management,
+  Freshservice, Zendesk or anything that can send a web request logs an incident when a ticket comes in.
+  Each ticket resets once, and you can limit it to certain priorities or types. See
+  [Ticketing systems](#-ticketing-systems).
 - A **scrolling ticker** with its own name, speed and feed list. It ships with sample items: tips in the
   general edition, security headlines in the security edition.
 - The **SANS ISC threat level** (Infocon) on the counter, in the security edition.
@@ -196,6 +203,7 @@ holidays that last longer.
 | 🌈 Pride Month | Jun 1 – 30 | the whole month |
 | 🇺🇸 Flag Day (US) | Jun 14 | Jun 14 |
 | 🎆 Independence Day (US) | Jul 3 – 4 | Jul 4 |
+| 🪶 Indigenous Peoples' Day | the day | the 2nd Monday of October |
 | 🎃 Halloween | **all of October** | Oct 31 |
 | 💀 Día de los Muertos | Nov 1 – 2 | Nov 1 – 2 |
 | 🪔 Diwali | 2 days before – 2 after | the day (moves) |
@@ -233,7 +241,7 @@ What this means with the defaults:
 | Days | Shows |
 |---|---|
 | June | Pride Month, except Flag Day on Jun 14 |
-| October | Halloween, except Diwali on its days when they overlap (e.g. Oct 27–30, 2027) |
+| October | Halloween, except Indigenous Peoples' Day (2nd Monday) and Diwali on its days when they overlap (e.g. Oct 27–30, 2027) |
 | December | Christmas, except during Hanukkah (all day), Kwanzaa (Dec 26 – 30) and New Year's Eve |
 | Dec 25 during Hanukkah | Christmas, with the lit menorah |
 | Dec 26 – 30 during Hanukkah | Kwanzaa by day (with the lit menorah), Hanukkah from 5 PM to 6 AM |
@@ -303,12 +311,14 @@ secrets, the server itself, and the starting values for a new install.
 | `LOGIN_COUNTRIES` | anywhere | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed |
 | `TRACKER_URL` | `https://<app>.fly.dev` | Your custom domain, used by the wake-up workflow |
 
-**Slack and MCP**
+**Slack, MCP and ticketing systems**
 
 | Variable | Purpose |
 |---|---|
 | `SLACK_ALLOWED_USERS` | Comma-separated Slack member IDs allowed to reset from Slack. Not set = anyone in the workspace; everyone can check status and history |
 | `MCP_ALLOWED_USERS` | Comma-separated identities (e.g. emails) allowed to reset through MCP. Not set = MCP can't reset |
+| `TICKET_RESET_PRIORITIES` | Comma-separated ticket priorities that reset a tracker, e.g. `High,Emergency` (case doesn't matter). Not set = every priority |
+| `TICKET_RESET_TYPES` | Comma-separated ticket types (or categories) that reset a tracker, e.g. `Security Incident`. Not set = every type |
 | `MCP_USER_HEADER` | Header your MCP gateway puts the caller's identity in (default `X-User-Email`) |
 
 **Server, database and backups**
@@ -429,8 +439,8 @@ domain, or `https://<your-app>.fly.dev`. You rarely need to type it:
 
 - **🔌 Endpoints** (admin, in the gear menu) lists every machine endpoint with this site's real address
   and a copy button, and shows whether Slack and MCP are set up (without revealing secrets).
-- When you create an API key, the box that shows it also gives the `curl` command, the Slack Request URL
-  with the key in it, and the MCP URL and header.
+- When you create an API key, the box that shows it also gives the `curl` command, the ticket webhook URL,
+  the Slack Request URL with the key in it, and the MCP URL and header.
 
 If the address changes (e.g. after adding a domain), paste the new one into the Slack command's Request
 URL or the gateway's server URL. The key stays the same.
@@ -507,7 +517,8 @@ curl "$HOST/api/admin/export/incidents?counter=all&format=csv&year=2026" \
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `POST` | `/api/v1/reset` | `{"reason": "..."}` | Resets the key's tracker to 0. One reset per minute per key. Sending the same reason as the latest reset within 10 minutes returns `duplicate: true` and doesn't reset again. |
-| `GET` | `/api/v1/status` | | `{tracker, days_since, longest_streak, last_reset_time, threat_level, count_mode}`, plus the countdown fields when counting down |
+| `POST` | `/api/v1/ticket` | The ticket as JSON or a form | Ticketing-system webhook; see [Ticketing systems](#-ticketing-systems). Also takes `Authorization: Bearer` or Basic auth |
+| `GET` | `/api/v1/status` | | `{tracker, days_since, hours_since, longest_streak, last_reset_time, threat_level, count_mode, count_unit}`, plus the countdown fields when counting down (`days_until`, `hours_until`, …) |
 | `GET` | `/api/v1/history?limit=10` | | `{tracker, incidents: [{id, reason, reset_at, streak_days}]}`, newest first (limit 1–50) |
 | `POST` | `/api/v1/mcp` | MCP JSON-RPC | MCP server; see [MCP setup](#-mcp-setup) |
 | `POST` | `/api/v1/slack?key=dsli_...` | Slack form post | Slack slash command; see [Slack setup](#-slack-setup) |
@@ -535,7 +546,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/api/health` | `{ok, awakeWindow}` |
-| `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak, plus `count_mode` and, when counting down, `target_date, target_label, days_until, days_past, countdown_total, target_status` (`ahead`, `today` or `passed`) |
+| `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak, plus `count_mode`, `count_unit` (`days` or `hours`) and `hours_since`; when counting down, `target_date, target_label, days_until, days_past, countdown_total, hours_until, hours_past, countdown_total_hours, target_status` (`ahead`, `today` or `passed`) |
 | `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes` (holiday mode), `holiday_colors`, `holiday_blend`, `holiday_set`, `edition` (`general` or `security`) and `defaults` (that edition's starting wording) |
 | `GET` | `/api/global-theme` | Active theme colors. During a holiday in holiday mode it adds `holiday`, `holiday_mode` and `holiday_colors`; with holiday colors on, the colors are blended (`holiday_blend`) and `holiday_theme` says from which theme. The name stays your theme's |
 | `GET` | `/api/holidays` | `{holiday_themes, holiday_blend, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
@@ -564,7 +575,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
 | `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
 | `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, holiday_themes, holiday_colors, holiday_blend, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
-| `PUT` | `/api/counter/:id/count-mode` | `{mode: "since"\|"until", target_date?: "YYYY-MM-DD", target_label?}`: `until` needs a date of today or later. Returns the countdown fields. Use `global` as the id for the main tracker | Main tracker: settings permission. Others: owner, manager or admin |
+| `PUT` | `/api/counter/:id/count-mode` | `{mode?: "since"\|"until", unit?: "days"\|"hours", target_date?: "YYYY-MM-DD", target_label?}`: `until` needs a date of today or later; `unit` is the Days / Hours toggle (default `days`); leaving out `mode` keeps the current one. Returns the countdown fields. Use `global` as the id for the main tracker | Main tracker: settings permission. Others: owner, manager or admin |
 | `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
 | `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
@@ -597,7 +608,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
-| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, flagday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, flagday, july4, indigenous, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `GET` | `/api/rollover` | When the day count goes up each day: `{time: "HH:MM", timezone}` | Anyone |
 | `PUT` | `/api/rollover` | `{time: "HH:MM"}` (24-hour) changes it for every tracker. Never adds or skips a day: if today's count-up already happened it next happens tomorrow at the new time | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
@@ -658,6 +669,84 @@ Delete a tracker with `DELETE /api/counter/:id`.
 | `GET` | `/api/admin/export/incidents?counter=all&format=csv&year=2026&month=12` | | Download incidents. `counter` is `all`, `global` or a tracker id; `format` is `csv` or `json`; `year` and `month` are optional |
 
 ---
+
+## 🎫 Ticketing systems
+
+`POST /api/v1/ticket` lets a help desk or ticketing system log an incident when a ticket comes in. It's
+built to take whatever the system sends: field names are matched loosely, so you rarely have to reshape
+anything.
+
+**How it works**
+
+- **Each ticket resets the tracker once.** The ticket's id is saved with the History entry, so the same
+  ticket sent again (an update, a status change, a retry) answers `duplicate: true` and doesn't reset. If
+  you undo that reset in History, the ticket can reset again.
+- **Optional filters:** set `TICKET_RESET_PRIORITIES` and/or `TICKET_RESET_TYPES` and only matching tickets
+  reset. Others answer `ignored: true` with the reason, so you can see why in the system's log.
+- A tracker that's **counting down** ignores tickets.
+- **History** shows `TeamDynamix ticket #4512: VPN down for remote staff (High)`, and the reset can be undone
+  there like any other. The Activity Log records it as `TICKET_RESET`.
+- Like the reset API, one reset per minute per key. A ticket that arrives within that minute gets
+  `429` with `Retry-After: 60`; sending it again later is safe because it's never logged twice.
+- Add `"dry_run": true` (or `?dry_run=1`) to test the setup: you get back what would happen, and nothing
+  changes.
+
+**Authentication** (use whichever your system supports): an `X-API-Key: dsli_...` header,
+`Authorization: Bearer dsli_...`, or Basic auth with the key as the password (any user name).
+
+**What it reads** (case, spaces and underscores don't matter; it also looks inside a `ticket`, `issue`,
+`issue.fields`, `data` or `record` object, and uses `name` from values like `{"name": "High"}`)
+
+| Field | Names it recognizes | Used for |
+|---|---|---|
+| Id | `id`, `ticket_id`, `TicketID`, `number`, `key`, `ticket` | Spotting repeats (needs an id or a title) |
+| Title | `title`, `subject`, `summary`, `short_description`, `name` | The History reason |
+| Priority | `priority`, `PriorityName`, `severity`, `urgency`, `impact` | The reason, and `TICKET_RESET_PRIORITIES` |
+| Type | `type`, `TypeName`, `ticket_type`, `category`, `issuetype`, `classification` | `TICKET_RESET_TYPES` |
+| Status | `status`, `StatusName`, `state` | Returned only |
+| Link | `url`, `link`, `ticket_url`, `web_url` (`http(s)://` only) | Returned only |
+| System | `source`, `system`, `app` | The reason (default `Ticket`), and keeping ids from different systems apart |
+
+**Answers**
+
+```json
+{"success": true, "reset": true, "tracker": "Main tracker", "days_since": 0,
+ "reason": "TeamDynamix ticket #4512: VPN down for remote staff (High)",
+ "ticket": {"source": "TeamDynamix", "id": "4512", "title": "VPN down for remote staff", "priority": "High", ...}}
+```
+
+Repeats answer `"reset": false, "duplicate": true`; filtered tickets `"reset": false, "ignored": true, "why": "..."`.
+
+**Setup**
+
+1. **Create an API key** for the tracker (gear → 🔑 API Tokens, or the tracker's API tab), named e.g.
+   "Help desk". The box that shows the key also shows the webhook URL.
+2. **Point your system at it:** `POST https://<your-tracker-host>/api/v1/ticket`, JSON body, with the key in
+   a header.
+3. **Send a test** with `"dry_run": true`, then without it.
+
+```bash
+curl -X POST https://<your-tracker-host>/api/v1/ticket \
+  -H "X-API-Key: dsli_your_key" -H "Content-Type: application/json" \
+  -d '{"source":"Helpdesk","id":"4512","title":"VPN down for remote staff","priority":"High","dry_run":true}'
+```
+
+**Examples by system** (menu names vary by version; the idea is the same)
+
+- **TeamDynamix:** in TDAdmin → the ticketing app → *Workflows*, add a **Web Service Provider** for your
+  tracker's address with an API-key header `X-API-Key` = your key, then a **Web Service Method** (`POST`,
+  `/api/v1/ticket`, JSON body). Map ticket fields into the body, for example
+  `{"source": "TeamDynamix", "id": "{ID}", "title": "{Title}", "priority": "{PriorityName}", "type": "{TypeName}"}`,
+  and call the method from a workflow step (e.g. in the workflow for security-incident tickets). TeamDynamix's
+  own ticket JSON (`ID`, `Title`, `PriorityName`, `TypeName`, `StatusName`) is also understood as it is.
+- **ServiceNow:** a **Business Rule** or **Flow** on the Incident table that sends a REST message (`POST`,
+  header `X-API-Key`) with `{"source": "ServiceNow", "number": "${number}", "short_description": "${short_description}", "priority": "${priority}"}`.
+- **Jira Service Management:** an **Automation rule** → *Send web request* (`POST`, header `X-API-Key`).
+  Sending *Issue data* as the body works as it is (`key`, `summary` and `priority` are read from it); add
+  `"source": "Jira"` with a custom body if you want it named in History.
+- **Freshservice / Zendesk:** a **Workflow Automator** webhook or a **Trigger** → webhook to the URL above
+  with the key header, and a JSON body of the ticket's id, subject and priority.
+- **Anything else:** if it can send an HTTP `POST` with a header (or Basic auth), it works.
 
 ## 💬 Slack setup
 
@@ -766,6 +855,10 @@ npx @modelcontextprotocol/inspector --cli https://<your-tracker-host>/api/v1/mcp
 - **The header effect or colors changed for a holiday:** holiday mode is on (gear → 🎁 Holidays). Turn it
   off, or untick that holiday. If only the colors bother you, untick **Use holiday colors**, or set the
   blend to Subtle.
+- **A ticket didn't reset the tracker:** look at the answer in your ticketing system's log. `duplicate`
+  means that ticket already reset it, `ignored` says which filter stopped it, `429` means another reset
+  happened in the last minute (send it again), and `401` means the key is missing or revoked. Test with
+  `"dry_run": true`.
 - **Log incident is missing:** the tracker is counting down (Days Until). Switch it back to Days Since
   under Count & Reset.
 - **Logs:** `flyctl logs`

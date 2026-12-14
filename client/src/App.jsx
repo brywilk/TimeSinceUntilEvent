@@ -68,6 +68,7 @@ function App() {
   const [rotation, setRotation] = useState({ enabled: false, minutes: 60, pool: 'all' });
   const [siteHoliday, setSiteHoliday] = useState(null); // today's holiday, if one is on
   const [holidayFlags, setHolidayFlags] = useState({ mode: false, colors: false }); // main tracker's holiday mode
+  const [countUnit, setCountUnit] = useState('days'); // main tracker's days/hours toggle
   const [countMode, setCountMode] = useState(null); // main tracker's count mode, from the counter
 
   const handleLogout = () => {
@@ -353,7 +354,7 @@ function App() {
             {publicTracker?.disabled && <div className="admin-off-banner">⏸ {publicTracker.disabled_reason}. Only admins see the count; turn it back on in ⚙ All Trackers.</div>}
             <GlobalCounter
               source={PUBLIC_SLUG ? `/api/t/${PUBLIC_SLUG}` : '/api/global-counter'}
-              onData={c => { setDays(c?.days_since ?? null); if (!PUBLIC_SLUG) setCountMode(c?.count_mode === 'until' ? c : null); }}
+              onData={c => { setDays(c?.days_since ?? null); if (!PUBLIC_SLUG) { setCountMode(c?.count_mode === 'until' ? c : null); setCountUnit(c?.count_unit === 'hours' ? 'hours' : 'days'); } }}
               incidentType={view.incident}
               incidentFontSize={incidentFontSize}
               timezone={timezone}
@@ -408,6 +409,7 @@ function App() {
           titleIcons={titleIcons}
           holiday={siteHoliday}
           countdown={countMode}
+          countUnit={countUnit}
           onPreviewEffect={setEffectPreview}
           onOpenReset={() => { if (!isDesktop()) setPanelOpen(false); openForGlobal(setShowResetDialog); }}
           onOpenHistory={openHistory}

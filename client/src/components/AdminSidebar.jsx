@@ -45,7 +45,7 @@ export default function AdminSidebar({
   backgroundPulseEnabled, links, onSettingsSave, onOpenReset, onLogout,
   onOpenHistory, onLogin, publicTracker, open, onClose,
   headerEffect, headerLevel, background, backgroundLevel, titleStyle, titleIcons, onPreviewEffect,
-  holiday, countdown
+  holiday, countdown, countUnit = 'days'
 }) {
   // On a shared tracker page the main tracker's settings don't apply
   const onMain = !publicTracker;
@@ -240,13 +240,13 @@ export default function AdminSidebar({
       key: 'count', icon: '🔢', label: 'Count & Reset', group: 'Tracker', show: canEdit || canReset,
       desc: say('Days since or days until, the start date, and logging incidents'),
       keywords: 'days until countdown since start date reset log incident midnight clear target rollover time changes ticks over 6 am',
-      summary: countdown ? `Days until · ${shortDate(countdown.target_date)}` : say('Days since the last incident'),
+      summary: (countdown ? `${countUnit === 'hours' ? 'Hours' : 'Days'} until · ${shortDate(countdown.target_date)}` : say(`${countUnit === 'hours' ? 'Hours' : 'Days'} since the last incident`)),
       render: () => (
         <>
           {canEdit && (
             <div className="card-block">
               <h4 className="block-title">How it counts</h4>
-              <CountModePanel counterId="global" current={countdown} fallbackLabel={incidentType} onSaved={onSettingsSave} flash={flash} fail={fail} />
+              <CountModePanel counterId="global" current={{ ...(countdown || {}), count_unit: countUnit }} fallbackLabel={incidentType} onSaved={onSettingsSave} flash={flash} fail={fail} />
             </div>
           )}
           {canEdit && (

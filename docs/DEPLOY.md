@@ -120,10 +120,11 @@ under **Actions** if pings stop.
 
 ## 9. Integrations
 
-- **Reset API:** see [API](../README.md#-api). **Slack:** [Slack setup](../README.md#-slack-setup).
+- **Reset API:** see [API](../README.md#-api). **Ticketing systems** (TeamDynamix, ServiceNow, Jira…): [Ticketing systems](../README.md#-ticketing-systems). **Slack:** [Slack setup](../README.md#-slack-setup).
   **MCP:** [MCP setup](../README.md#-mcp-setup).
 - Slack and MCP secrets go in `flyctl secrets set` (`SLACK_SIGNING_SECRET`); the allow lists
-  (`SLACK_ALLOWED_USERS`, `MCP_ALLOWED_USERS`) can go in either place.
+  (`SLACK_ALLOWED_USERS`, `MCP_ALLOWED_USERS`) and ticket filters (`TICKET_RESET_PRIORITIES`,
+  `TICKET_RESET_TYPES`) can go in either place.
 - An admin creates API keys from gear → 🔑 API Tokens; a tracker's owner or managers from gear → 📊 My Trackers → the tracker → API.
 
 ## Backups
