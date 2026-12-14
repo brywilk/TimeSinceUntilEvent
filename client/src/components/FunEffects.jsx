@@ -4,6 +4,8 @@
 //   beach:  a warm sun, rolling waves along the bottom, bouncing beach balls and a few gulls
 //   pirates: a pirate ship sailing the waves under a jolly roger, with gold doubloons glinting down
 //   rockets: a twinkling starfield and rockets lifting off from the pad on a trail of smoke
+import { currentPlace } from '../places';
+
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const TAU = Math.PI * 2;
@@ -22,8 +24,141 @@ export const FUN_EFFECT_LIST = [
   { id: 'circus', label: 'Big Top', hint: 'A striped circus valance, juggling balls in the air and the odd balloon' },
   { id: 'beach', label: 'Beach Day', hint: 'Sunshine, rolling waves, bouncing beach balls and gulls' },
   { id: 'pirates', label: 'Pirate Ship', hint: 'A pirate ship sails the waves under the jolly roger, with gold doubloons falling' },
-  { id: 'rockets', label: 'Rocket Launch', hint: 'Rockets lift off from the pad into a starry sky on a trail of smoke' }
+  { id: 'rockets', label: 'Rocket Launch', hint: 'Rockets lift off from the pad into a starry sky on a trail of smoke' },
+  { id: 'place', label: 'Place Flag', hint: "With a US state or country theme: that place's flag waving, with its fun things drifting by (other themes get a flag in their own colors)" }
 ];
+
+// ---- Flags (US state and country themes) ----
+
+function star(ctx, x, y, r, points = 5) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / points, rr = i % 2 ? r * 0.42 : r;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+}
+const bands = (ctx, colors, ratio, W, H, vertical) => {
+  const parts = ratio || colors.map(() => 1), total = parts.reduce((a, b) => a + b, 0);
+  let at = 0;
+  colors.forEach((col, i) => {
+    const size = (parts[i] / total) * (vertical ? W : H);
+    ctx.fillStyle = col;
+    vertical ? ctx.fillRect(at, 0, size + 0.5, H) : ctx.fillRect(0, at, W, size + 0.5);
+    at += size;
+  });
+};
+function union(ctx, x, y, W, H) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, W, H); ctx.clip();
+  ctx.fillStyle = '#012169'; ctx.fillRect(x, y, W, H);
+  const diag = (lw, col) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + W, y + H); ctx.moveTo(x + W, y); ctx.lineTo(x, y + H); ctx.stroke(); };
+  diag(H * 0.2, '#FFFFFF'); diag(H * 0.07, '#C8102E');
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(x + W / 2 - H * 0.17, y, H * 0.34, H); ctx.fillRect(x, y + H / 2 - H * 0.17, W, H * 0.34);
+  ctx.fillStyle = '#C8102E'; ctx.fillRect(x + W / 2 - H * 0.1, y, H * 0.2, H); ctx.fillRect(x, y + H / 2 - H * 0.1, W, H * 0.2);
+  ctx.restore();
+}
+function seal(ctx, cx, cy, r, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = Math.max(1, r * 0.12); ctx.beginPath(); ctx.arc(cx, cy, r * 0.72, 0, TAU); ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.42, 0, TAU); ctx.fill();
+}
+// Paint a flag spec (see server/places.js) into a W x H box at 0,0
+export function paintFlag(ctx, f, W, H) {
+  const t = f.type;
+  if (t === 'h' || t === 'v') bands(ctx, f.colors, f.ratio, W, H, t === 'v');
+  else if (t === 'field' || t === 'border' || t === 'diamond' || t === 'disc' || t === 'saltire') {
+    ctx.fillStyle = f.field; ctx.fillRect(0, 0, W, H);
+    if (t === 'border') {
+      let inset = 0;
+      for (const col of f.borders || []) { ctx.fillStyle = col; ctx.fillRect(inset, inset, W - inset * 2, H - inset * 2); inset += H * 0.08; }
+      ctx.fillStyle = f.field; ctx.fillRect(inset, inset, W - inset * 2, H - inset * 2);
+    }
+    if (t === 'diamond') {
+      if (f.border) { ctx.fillStyle = f.border; ctx.beginPath(); ctx.moveTo(W / 2, H * 0.06); ctx.lineTo(W * 0.82, H / 2); ctx.lineTo(W / 2, H * 0.94); ctx.lineTo(W * 0.18, H / 2); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = f.diamond; ctx.beginPath(); ctx.moveTo(W / 2, H * 0.14); ctx.lineTo(W * 0.76, H / 2); ctx.lineTo(W / 2, H * 0.86); ctx.lineTo(W * 0.24, H / 2); ctx.closePath(); ctx.fill();
+    }
+    if (t === 'disc') { ctx.fillStyle = f.disc; ctx.beginPath(); ctx.arc(W / 2, H / 2, H * 0.3, 0, TAU); ctx.fill(); }
+    if (t === 'saltire') {
+      ctx.strokeStyle = f.cross; ctx.lineWidth = H * 0.16;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, H); ctx.moveTo(W, 0); ctx.lineTo(0, H); ctx.stroke();
+    }
+  } else if (t === 'canton') {
+    bands(ctx, f.stripes, null, W, H, false);
+    const cw = W * (f.cw || 0.4), ch = H * (f.ch || 0.5);
+    if (f.union) union(ctx, 0, 0, cw, ch);
+    else {
+      ctx.fillStyle = f.canton; ctx.fillRect(0, 0, cw, ch);
+      if (f.stars) {
+        ctx.fillStyle = f.starColor || '#FFFFFF';
+        const rows = f.stars >= 50 ? 9 : 3, perRow = f.stars >= 50 ? 6 : Math.ceil(f.stars / 3);
+        for (let r = 0; r < rows; r++) for (let q = 0; q < (r % 2 && f.stars >= 50 ? perRow - 1 : perRow); q++) {
+          const x = cw * ((q + (r % 2 && f.stars >= 50 ? 1 : 0.5)) / perRow), y = ch * ((r + 0.5) / rows);
+          ctx.beginPath(); ctx.arc(x, y, Math.max(0.5, ch * 0.035), 0, TAU); ctx.fill();
+        }
+      }
+      if (f.seal) seal(ctx, cw / 2, ch / 2, ch * 0.32, f.seal);
+    }
+  } else if (t === 'hoist') {
+    bands(ctx, f.colors, null, W, H, false);
+    const bw = W * (f.bw || 0.33);
+    ctx.fillStyle = f.band; ctx.fillRect(0, 0, bw, H);
+    ctx.fillStyle = f.star; star(ctx, bw / 2, H / 2, H * 0.17);
+  } else if (t === 'rays') {
+    ctx.fillStyle = f.bottom; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 13; i++) {
+      const a0 = Math.PI + (i / 13) * Math.PI, a1 = Math.PI + ((i + 1) / 13) * Math.PI;
+      ctx.fillStyle = f.rays[i % 2];
+      ctx.beginPath(); ctx.moveTo(W / 2, H / 2); ctx.lineTo(W / 2 + Math.cos(a0) * W, H / 2 + Math.sin(a0) * W); ctx.lineTo(W / 2 + Math.cos(a1) * W, H / 2 + Math.sin(a1) * W); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = f.bottom; ctx.fillRect(0, H / 2, W, H / 2);
+    ctx.fillStyle = f.star; star(ctx, W / 2, H / 2, H * 0.24);
+  } else if (t === 'pennant') {
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#FFFFFF' : '#BF0A30'; ctx.fillRect(0, (i / 5) * H, W, H / 5 + 0.5); }
+    ctx.fillStyle = '#0A3161'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W * 0.5, H / 2); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(W * 0.19, H / 2, H * 0.15, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#BF0A30'; ctx.beginPath(); ctx.arc(W * 0.19, H / 2, H * 0.09, 0, TAU); ctx.fill();
+  } else if (t === 'quarters') {
+    const qw = W / 2, qh = H / 2;
+    const calvert = (x, y) => { for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#111111' : '#FFD200'; ctx.fillRect(x + (i / 6) * qw, y, qw / 6 + 0.5, qh); } ctx.strokeStyle = '#FFD200'; ctx.lineWidth = qh * 0.12; ctx.beginPath(); ctx.moveTo(x, y + qh); ctx.lineTo(x + qw, y); ctx.stroke(); };
+    const cross = (x, y) => { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(x, y, qw, qh); ctx.fillStyle = '#B22234'; ctx.fillRect(x + qw * 0.42, y, qw * 0.16, qh); ctx.fillRect(x, y + qh * 0.4, qw, qh * 0.2); };
+    calvert(0, 0); cross(qw, 0); cross(0, qh); calvert(qw, qh);
+  }
+  if (f.seal && t !== 'canton') seal(ctx, W / 2, H / 2, H * 0.28, f.seal);
+  for (const e of f.emblems || []) {
+    ctx.save();
+    ctx.font = `${e.b ? 'bold ' : ''}${Math.max(6, H * e.s)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = e.c || '#000000';
+    ctx.fillText(e.t, W * e.x, H * e.y);
+    ctx.restore();
+  }
+}
+// A flag drawn once per size into its own canvas, then waved
+const flagCache = new Map();
+function flagImage(key, f, W, H) {
+  const k = `${key}|${W}|${H}`;
+  let img = flagCache.get(k);
+  if (!img) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    img = document.createElement('canvas'); img.width = Math.ceil(W * dpr); img.height = Math.ceil(H * dpr);
+    const g = img.getContext('2d'); g.scale(dpr, dpr); paintFlag(g, f, W, H);
+    if (flagCache.size > 40) flagCache.clear();
+    flagCache.set(k, img);
+  }
+  return img;
+}
+function waveFlag(ctx, img, x, y, W, H, t, phase) {
+  ctx.fillStyle = 'rgba(210,210,220,0.9)'; ctx.fillRect(x - 2, y - 3, 2.2, H * 2.1);              // pole
+  ctx.fillStyle = '#E8C547'; ctx.beginPath(); ctx.arc(x - 0.9, y - 4, 2.4, 0, TAU); ctx.fill();    // finial
+  const slices = Math.max(12, Math.round(W / 3)), sw = W / slices, iw = img.width / slices;
+  for (let i = 0; i < slices; i++) {
+    const k = i / slices, off = Math.sin(t * 3.2 + phase - k * 5) * H * 0.07 * k;
+    ctx.drawImage(img, i * iw, 0, iw + 0.6, img.height, x + i * sw, y + off, sw + 0.6, H);
+    const shade = Math.cos(t * 3.2 + phase - k * 5) * 0.16 * k;                                    // folds catch the light
+    ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade})` : `rgba(0,0,0,${-shade})`;
+    ctx.fillRect(x + i * sw, y + off, sw + 0.6, H);
+  }
+}
 
 // The sea surface at x (shared by the waves and anything floating on them)
 const seaY = (x, base, amp, len, t, speed) => base + Math.sin(x / len + t * speed) * amp + Math.sin(x / (len * 0.43) - t * speed * 1.3) * amp * 0.4;
@@ -259,6 +394,34 @@ export const FUN_ENGINE = {
         ctx.fillStyle = rgba(c.primary, 0.95); ctx.beginPath(); ctx.arc(x, y - z * 0.45, z * 0.08, 0, TAU); ctx.fill();
         return y > -z * 2;
       });
+    }
+  },
+
+  // The state or country's flag waving at each side, with its fun things drifting down
+  place: {
+    count: (w) => Math.max(7, w / 70),
+    make: (w, h, first) => {
+      const pl = currentPlace(), fun = pl?.fun?.length ? pl.fun : ['⭐', '🎉'];
+      return { x: rand(0, w), y: first ? rand(-h * 0.2, h) : -16, vy: rand(14, 30), vx: rand(-8, 8), rot: rand(-0.5, 0.5), vr: rand(-0.8, 0.8), size: rand(15, 22), ph: rand(0, TAU), e: pick(fun) };
+    },
+    step: (p, dt, w, h, s, t) => { p.y += p.vy * dt; p.x += (p.vx + Math.sin(t * 1.1 + p.ph) * 12) * dt; p.rot += p.vr * dt; return p.y < h + 20; },
+    draw: (ctx, p, c, s, t, w, h) => {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.globalAlpha = 0.9 * Math.min(1, (h - p.y) / (h * 0.25) + 0.2);
+      ctx.font = `${p.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000000'; ctx.fillText(p.e, 0, 0);  // opaque fill: Chrome applies its alpha to color emoji
+      ctx.restore(); ctx.globalAlpha = 1;
+    },
+    after: (ctx, w, h, t, c) => {
+      if (h > 320) return;   // full-page background: just the fun things; the flags fly in the header
+      const pl = currentPlace();
+      const f = pl?.flag || { type: 'h', colors: [c.primary, c.accent, c.secondary] };
+      const key = pl ? JSON.stringify(pl.flag) : `theme:${c.primary}${c.accent}${c.secondary}`;
+      const narrow = w < 600, H = Math.round(narrow ? Math.min(20, h * 0.2) : Math.min(42, h * 0.32)), W = Math.round(H * 1.6);
+      const img = flagImage(key, f, W, H);
+      const top = narrow ? h - H * 2.1 - 2 : h * 0.18;
+      waveFlag(ctx, img, narrow ? 10 : Math.max(16, w * 0.025), top, W, H, t, 0);
+      waveFlag(ctx, img, w - W - (narrow ? 10 : Math.max(16, w * 0.025)), top, W, H, t, 1.7);
     }
   }
 };

@@ -15,6 +15,7 @@ import {
 } from './database.js';
 import { fetchSecurityEvents } from './security-feeds.js';
 import { WORDING, wordingForClient } from './edition.js';
+import { PLACE_EXTRAS } from './places.js';
 import { ensureSchema, DEFAULT_THEME } from './init-db.js';
 import { HOLIDAY_IDS, MAX_HOLIDAY_SPREAD, currentHoliday, holidayCalendar, parseHolidaySet, parseHolidayDates } from './holidays.js';
 import { fileURLToPath } from 'url';
@@ -424,6 +425,12 @@ app.post('/api/login', async (req, res) => {
 });
 
 // Theme endpoints
+// Flags, title icons and fun things for the US state and country themes (the Place Flag effect)
+app.get('/api/places', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.json(PLACE_EXTRAS);
+});
+
 app.get('/api/themes', async (req, res) => {
   try {
     const themes = await db.all('SELECT * FROM themes ORDER BY name COLLATE NOCASE');
@@ -755,10 +762,10 @@ const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp',
   'football', 'basketball', 'soccer', 'baseball', 'hockey', 'stadium', 'racing',
   'glitch', 'binary', 'radar', 'network', 'firewall', 'fireflies', 'bubbles', 'sakura',
-  'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets', ...HOLIDAY_EFFECTS, 'theme', 'mood', 'holiday', 'none'];
+  'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets', 'place', ...HOLIDAY_EFFECTS, 'theme', 'mood', 'holiday', 'none'];
 const BACKGROUND_EFFECTS = ['matrix', 'rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami',
   'tornado', 'volcano', 'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary',
-  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets',
+  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets', 'place',
   'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins', 'marigolds', 'harvest', 'lights',
   'theme', 'mood', 'holiday', 'none'];
 const TITLE_STYLES = ['match', 'surge', 'broken', 'steady', 'glitch', 'decrypt', 'typewriter', 'alarm', 'wave', 'bounce',

@@ -6,6 +6,7 @@ import { realpathSync, mkdirSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { dirname } from 'path';
 import { WORDING } from './edition.js';
+import { PLACE_THEMES } from './places.js';
 
 // [name, category, primary, secondary, background, accent, text, danger]
 // University themes use official school colors only (no marks or logos)
@@ -291,7 +292,7 @@ export async function ensureSchema(db) {
   }
 
   // Built-in themes are upserted so palette changes ship with deploys
-  for (const [name, category, primary, secondary, background, accent, text, danger] of THEMES) {
+  for (const [name, category, primary, secondary, background, accent, text, danger] of [...THEMES, ...PLACE_THEMES]) {
     const existing = await db.get('SELECT id FROM themes WHERE name = ?', [name]);
     if (existing) {
       await db.run(
@@ -369,6 +370,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   mkdirSync(dirname(path), { recursive: true });
   const db = await open({ filename: path, driver: sqlite3.Database });
   await ensureSchema(db);
-  console.log(`✓ Database initialized with ${THEMES.length} themes`);
+  console.log(`✓ Database initialized with ${THEMES.length + PLACE_THEMES.length} themes`);
   await db.close();
 }

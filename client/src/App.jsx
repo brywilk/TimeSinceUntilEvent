@@ -12,6 +12,7 @@ import HistoryPage from './components/HistoryPage';
 import MatrixRain from './components/MatrixRain';
 import ElectricBolts from './components/ElectricBolts';
 import { TitleText, resolveTitleStyle, effectIcons, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './components/TitleStyles';
+import { setPlaceTheme, usePlace } from './places';
 import HeaderEffect, { resolveEffect, resolveBackground, setHolidayDay, setHolidayTint, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
 
 // Pull a leading/trailing emoji (like ⚠️) off the title so it can sit beside the text instead of wrapping
@@ -229,6 +230,10 @@ function App() {
     }
   }, [view.theme]);
 
+  // A US state or country theme: its flag and fun things (Place Flag effect, title icons)
+  useEffect(() => { setPlaceTheme(view.theme?.name); }, [view.theme?.name]);
+  const place = usePlace();
+
   // Today's holiday (for the Holiday Calendar effect, and the candles on the menorah and kinara)
   const holiday = publicTracker ? publicTracker.holiday : siteHoliday;
   useEffect(() => { setHolidayDay(holiday); }, [holiday?.id, holiday?.day, JSON.stringify(holiday?.joined || null)]);
@@ -323,7 +328,7 @@ function App() {
         <div className="title-section">
           {(() => {
             const t = splitTitle(view.title);
-            const [left, right] = titleLook.icons === 'effect' ? effectIcons(fx.actual)
+            const [left, right] = titleLook.icons === 'effect' ? (fx.actual === 'place' && place?.icons ? place.icons : effectIcons(fx.actual))
               : titleLook.icons === 'title' ? [t.left, t.right] : ['', ''];
             return (
               <div className="title-row">
