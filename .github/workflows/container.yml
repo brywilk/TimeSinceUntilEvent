@@ -27,6 +27,8 @@ concurrency:
 
 jobs:
   scan:
+    # Dispatches from contribution branches must never receive the Fly token.
+    if: ${{ github.ref == 'refs/heads/main' }}
     name: Scan running image
     runs-on: ubuntu-latest
     env:

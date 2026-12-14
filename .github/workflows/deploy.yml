@@ -20,7 +20,7 @@ permissions:
 jobs:
   checks:
     name: Security checks
-    if: ${{ !inputs.skip_checks }}
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.skip_checks }}
     uses: ./.github/workflows/security.yml
     permissions:
       contents: read
@@ -34,7 +34,7 @@ jobs:
     concurrency:
       group: fly-deploy
       cancel-in-progress: false
-    if: ${{ !cancelled() && (needs.checks.result == 'success' || (inputs.skip_checks && needs.checks.result == 'skipped')) }}
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && (needs.checks.result == 'success' || (inputs.skip_checks && needs.checks.result == 'skipped')) }}
     runs-on: ubuntu-latest
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

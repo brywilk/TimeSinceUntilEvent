@@ -2,6 +2,8 @@ name: Security checks
 
 # Free checks that run on every deploy (deploy.yml calls this first), on pull requests, every day
 # and on demand (Actions → Security checks → Run workflow). A failing check blocks the deploy.
+# Private imported public-pr/* branches never execute here, including manual dispatches.
+# Unreviewed contributions are tested in the public repo; private checks resume after review/merge.
 #   build    - installs, builds the client and starts the server against an empty database
 #   image    - builds the Docker image and starts it with fly.toml's command
 #   deps     - npm audit; fails on high or critical vulnerabilities
@@ -21,11 +23,25 @@ permissions:
   contents: read
 
 jobs:
+  boundary-tests:
+    name: Public/private boundary regressions
+    if: ${{ github.event.repository.private && !startsWith(github.head_ref, 'public-pr/') && !startsWith(github.ref_name, 'public-pr/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test publishing and importing with disposable offline fixtures
+        run: python3 -I -B -m unittest discover -s scripts/tests -p 'test_*.py'
+
   build:
+    if: ${{ !github.event.repository.private || (!startsWith(github.head_ref, 'public-pr/') && !startsWith(github.ref_name, 'public-pr/')) }}
     name: Build and start
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -64,10 +80,13 @@ jobs:
         run: cat server.log || true
 
   image:
+    if: ${{ !github.event.repository.private || (!startsWith(github.head_ref, 'public-pr/') && !startsWith(github.ref_name, 'public-pr/')) }}
     name: Docker image starts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Build the image
         run: docker build -t app-under-test .
       - name: Start it the way Fly does
@@ -88,10 +107,13 @@ jobs:
         run: docker logs app || true
 
   deps:
+    if: ${{ !github.event.repository.private || (!startsWith(github.head_ref, 'public-pr/') && !startsWith(github.ref_name, 'public-pr/')) }}
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -101,6 +123,7 @@ jobs:
         run: npm audit --audit-level=high --prefix client
 
   secrets:
+    if: ${{ !github.event.repository.private || (!startsWith(github.head_ref, 'public-pr/') && !startsWith(github.ref_name, 'public-pr/')) }}
     name: Secret scan
     runs-on: ubuntu-latest
     env:
@@ -108,6 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Install gitleaks (checksum verified)
         run: |
@@ -120,10 +144,13 @@ jobs:
         run: ./gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 .
 
   private-files:
+    if: ${{ !github.event.repository.private || (!startsWith(github.head_ref, 'public-pr/') && !startsWith(github.ref_name, 'public-pr/')) }}
     name: Private files stay private
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: No AI agent files in the public copy; a clean export from the private repo
         run: |
           agents='(^|/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md)$|(^|/)\.(claude|cursor|codex|agents|gemini|windsurf)/'
@@ -151,6 +178,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript

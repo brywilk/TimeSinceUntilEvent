@@ -23,6 +23,8 @@ on:
 
 jobs:
   wake:
+    # Keep manual dispatches on the same trusted branch as scheduled pings.
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
