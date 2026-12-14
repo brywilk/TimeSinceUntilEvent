@@ -57,9 +57,13 @@ tools, Slack or an AI assistant.
   Christmas lights. Tick **Use holiday colors** to bring in the holiday's colors too, as much as you like:
   **Subtle** (holiday accents), **Balanced** (default: your main color, holiday accents, a tinted
   background), **Festive** (holiday colors lead) or **Holiday only**. Pick **which holidays to use**, and
-  **change when each one starts and stops** (e.g. Christmas from Dec 1): the change is saved as days
-  around the holiday, so it repeats every year, even for holidays whose date moves. Dates that move each
-  year (Lunar New Year, Diwali, Hanukkah) are built in through 2030–2035
+  **change when each one starts and stops** (Christmas runs all of December and Halloween all of October
+  unless you change them): the change is saved as days around the holiday, so it repeats every year, even
+  for holidays whose date moves. Dates that move each year (Lunar New Year, Diwali, Hanukkah) are built in
+  through 2030–2035. **When holidays share days**, a holiday on its actual day (or days, like Hanukkah's
+  eight nights) beats one that's only counting down to it, and if both are on their actual days the
+  shorter one shows. So Diwali shows inside Halloween month, and Hanukkah, Kwanzaa and New Year's inside
+  Christmas month; the Holidays page says which others are on too
 - **Header effects** (55), animated behind the title:
   - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
   - Natural disasters: Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard
@@ -476,7 +480,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
-| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after` and whether it's `custom`. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)

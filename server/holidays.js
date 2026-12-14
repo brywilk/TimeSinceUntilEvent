@@ -25,21 +25,21 @@ const HANUKKAH = { 2025: [12, 14], 2026: [12, 4], 2027: [12, 24], 2028: [12, 12]
 // anchor(y): the holiday's main day in year y. before/after: how many days around it the holiday shows
 // (the defaults; admins can change them). For New Year's the anchor is Jan 1 of the following year.
 export const HOLIDAYS = [
-  { id: 'newyear', name: "New Year's", emoji: '🥂', theme: "New Year's Eve", effect: 'newyear', anchor: (y) => day(y + 1, 1, 1), before: 1, after: 0 },
+  { id: 'newyear', name: "New Year's", emoji: '🥂', theme: "New Year's Eve", effect: 'newyear', anchor: (y) => day(y + 1, 1, 1), before: 1, after: 0, eve: 1 },
   { id: 'valentine', name: "Valentine's Day", emoji: '💘', theme: 'Valentine', effect: 'hearts', anchor: (y) => day(y, 2, 14), before: 1, after: 0 },
   { id: 'stpatrick', name: "St. Patrick's Day", emoji: '☘️', theme: 'Lucky Clover', effect: 'shamrocks', anchor: (y) => day(y, 3, 17), before: 1, after: 0 },
   { id: 'earthday', name: 'Earth Day', emoji: '🌍', theme: 'Earth Day', effect: 'sprouts', anchor: (y) => day(y, 4, 22), before: 0, after: 0 },
   { id: 'july4', name: 'Independence Day (US)', emoji: '🎆', theme: 'Independence', effect: 'fireworks', anchor: (y) => day(y, 7, 4), before: 1, after: 0 },
-  { id: 'muertos', name: 'Día de los Muertos', emoji: '💀', theme: 'Día de los Muertos', effect: 'marigolds', anchor: (y) => day(y, 11, 1), before: 0, after: 1 },
-  { id: 'halloween', name: 'Halloween', emoji: '🎃', theme: 'Halloween', effect: 'pumpkins', anchor: (y) => day(y, 10, 31), before: 7, after: 0 },
+  { id: 'muertos', name: 'Día de los Muertos', emoji: '💀', theme: 'Día de los Muertos', effect: 'marigolds', anchor: (y) => day(y, 11, 1), before: 0, after: 1, len: 2 },
+  { id: 'halloween', name: 'Halloween', emoji: '🎃', theme: 'Halloween', effect: 'pumpkins', anchor: (y) => day(y, 10, 31), before: 30, after: 0 },   // all of October
   { id: 'thanksgiving', name: 'Thanksgiving (US)', emoji: '🦃', theme: 'Thanksgiving', effect: 'harvest', anchor: (y) => nthWeekday(y, 11, 4, 4), before: 3, after: 1 },
-  { id: 'christmas', name: 'Christmas', emoji: '🎄', theme: 'Winter Holiday', effect: 'lights', anchor: (y) => day(y, 12, 25), before: 7, after: 0 },
-  { id: 'hanukkah', name: 'Hanukkah', emoji: '🕎', theme: 'Hanukkah', effect: 'menorah', anchor: (y) => fromTable(HANUKKAH, y), before: 0, after: 8, moves: true },
+  { id: 'christmas', name: 'Christmas', emoji: '🎄', theme: 'Winter Holiday', effect: 'lights', anchor: (y) => day(y, 12, 25), before: 24, after: 6 },     // all of December
+  { id: 'hanukkah', name: 'Hanukkah', emoji: '🕎', theme: 'Hanukkah', effect: 'menorah', anchor: (y) => fromTable(HANUKKAH, y), before: 0, after: 8, len: 8, moves: true },
   { id: 'diwali', name: 'Diwali', emoji: '🪔', theme: 'Diwali', effect: 'diyas', anchor: (y) => fromTable(DIWALI, y), before: 2, after: 2, moves: true },
   { id: 'lunar', name: 'Lunar New Year', emoji: '🏮', theme: 'Lunar New Year', effect: 'lanterns', anchor: (y) => fromTable(LUNAR_NEW_YEAR, y), before: 1, after: 2, moves: true },
   { id: 'easter', name: 'Easter', emoji: '🐣', theme: 'Spring Bloom', effect: 'eggs', anchor: (y) => easter(y), before: 2, after: 0, moves: true },
-  { id: 'kwanzaa', name: 'Kwanzaa', emoji: '🕯️', theme: 'Kwanzaa', effect: 'kinara', anchor: (y) => day(y, 12, 26), before: 0, after: 6 },
-  { id: 'pride', name: 'Pride Month', emoji: '🌈', theme: 'Pride', effect: 'rainbow', anchor: (y) => day(y, 6, 1), before: 0, after: 29 }
+  { id: 'kwanzaa', name: 'Kwanzaa', emoji: '🕯️', theme: 'Kwanzaa', effect: 'kinara', anchor: (y) => day(y, 12, 26), before: 0, after: 6, len: 7 },
+  { id: 'pride', name: 'Pride Month', emoji: '🌈', theme: 'Pride', effect: 'rainbow', anchor: (y) => day(y, 6, 1), before: 0, after: 29, len: 30 }
 ];
 export const MAX_HOLIDAY_SPREAD = 60; // days before or after the main day
 
@@ -90,15 +90,37 @@ const shape = (h, o, today) => {
   return out;
 };
 
-// The holiday on now (only those switched on), or null
+// The holiday's actual days (not the lead-up or after): the main day, or several for holidays such as
+// Hanukkah (8 nights), Kwanzaa (7 days), Pride (the month); New Year's includes its eve
+const coreOf = (h, anchor) => [addDays(anchor, -(h.eve || 0)), addDays(anchor, (h.len || 1) - 1)];
+const DAY_MS = 86400000;
+
+// Every switched-on holiday whose dates include today, best first. When dates overlap:
+//   1. a holiday on one of its actual days beats one that's only in its lead-up or after-days,
+//      and otherwise the one closer to its actual days wins
+//   2. then the one whose actual days are fewer (Christmas Day beats a night of Hanukkah)
+//   3. then the shorter date range, then the list order
+function holidaysOn(enabledIds, today, dates) {
+  const on = [];
+  HOLIDAYS.forEach((h, order) => {
+    if (!enabledIds.includes(h.id)) return;
+    const o = occurrence(h, today, dates);
+    if (!o || today < o.r[0] || today > o.r[1]) return;
+    const [c0, c1] = coreOf(h, o.anchor);
+    const distance = today < c0 ? Math.round((c0 - today) / DAY_MS) : today > c1 ? Math.round((today - c1) / DAY_MS) : 0;
+    on.push({ h, o, rank: [distance, Math.round((c1 - c0) / DAY_MS), Math.round((o.r[1] - o.r[0]) / DAY_MS), order] });
+  });
+  return on.sort((a, b) => { for (let i = 0; i < 4; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i]; return 0; });
+}
+
+// The holiday on now (only those switched on), or null. `also` lists any others it's sharing the day with.
 export function currentHoliday(enabledIds = HOLIDAY_IDS, now = new Date(), dates = {}) {
   const today = dateOnly(now);
-  for (const h of HOLIDAYS) {
-    if (!enabledIds.includes(h.id)) continue;
-    const o = occurrence(h, today, dates);
-    if (o && o.r[0] <= today && today <= o.r[1]) return shape(h, o, today);
-  }
-  return null;
+  const [best, ...rest] = holidaysOn(enabledIds, today, dates);
+  if (!best) return null;
+  const out = shape(best.h, best.o, today);
+  if (rest.length) out.also = rest.map(x => ({ id: x.h.id, name: x.h.name, emoji: x.h.emoji }));
+  return out;
 }
 
 // Every holiday with its current or next dates, soonest first (for the settings screen)
@@ -116,6 +138,7 @@ export function holidayCalendar(enabledIds = HOLIDAY_IDS, now = new Date(), date
       before, after, default_before: h.before, default_after: h.after,
       custom: !!dates[h.id], moves: !!h.moves,
       active: current?.id === h.id,
+      sharing: !!current?.also?.some(x => x.id === h.id),   // on today too, but another holiday is showing
       days_away: o ? Math.max(0, Math.round((o.r[0] - today) / 86400000)) : null
     };
   }).sort((a, b) => (a.days_away ?? 1e9) - (b.days_away ?? 1e9));

@@ -40,7 +40,7 @@ function DateEditor({ h, busy, onSave, onClose }) {
   );
 }
 
-const away = (h) => (h.active ? 'ON NOW' : h.days_away === 0 ? 'today' : h.days_away === 1 ? 'tomorrow' : h.days_away != null ? `in ${h.days_away} days` : '');
+const away = (h) => (h.active ? 'ON NOW' : h.sharing ? 'also today' : h.days_away === 0 ? 'today' : h.days_away === 1 ? 'tomorrow' : h.days_away != null ? `in ${h.days_away} days` : '');
 
 // Holiday themes for the main tracker, and which holidays count (also used by the Holiday Calendar effect)
 export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects }) {
@@ -73,7 +73,7 @@ export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects })
     next.has(id) ? next.delete(id) : next.add(id);
     save({ enabled: data.holidays.map(h => h.id).filter(x => next.has(x)) });
   };
-  const next = data.holidays.find(h => h.enabled && !h.active);
+  const next = data.holidays.find(h => h.enabled && !h.active && !h.sharing);
 
   return (
     <div className="holidays-panel">
@@ -81,7 +81,8 @@ export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects })
         {data.current ? (
           <>
             <span className="today-emoji">{data.current.emoji}</span>
-            <div><strong>{data.current.name}</strong> is on now<div className="api-hint">until {shortRange(data.current.end, data.current.end)}</div></div>
+            <div><strong>{data.current.name}</strong> is on now<div className="api-hint">until {shortRange(data.current.end, data.current.end)}</div>
+              {data.current.also?.length > 0 && <div className="api-hint">Also today: {data.current.also.map(a => `${a.emoji} ${a.name}`).join(', ')}. When holidays share days, the one on its actual day shows (the shorter one if both are).</div>}</div>
           </>
         ) : (
           <>
