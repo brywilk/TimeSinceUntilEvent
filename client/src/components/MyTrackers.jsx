@@ -22,6 +22,7 @@ const toForm = (t) => ({
   is_public: !!t.is_public,
   holiday_themes: !!t.holiday_themes,
   holiday_blend: t.holiday_blend ?? 50,
+  holiday_colors: !!t.holiday_colors,
   header_effect: t.header_effect || 'lightning',
   header_effect_level: t.header_effect_level || 'normal',
   background_effect: t.background_effect || DEFAULT_BACKGROUND,
@@ -184,9 +185,15 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
           <label className="switch-row">
             <input type="checkbox" checked={form.holiday_themes} onChange={e => set('holiday_themes', e.target.checked)} disabled={busy} />
             <span className="switch" aria-hidden="true" />
-            <span><strong>Holiday themes</strong><span className="api-hint">During a holiday, take on its colors{tracker.holiday ? ` (now: ${tracker.holiday.emoji} ${tracker.holiday.name})` : ''}</span></span>
+            <span><strong>Holiday mode</strong><span className="api-hint">During a holiday the header effect switches to the holiday's, in this tracker's colors{tracker.holiday ? ` (now: ${tracker.holiday.emoji} ${tracker.holiday.name})` : ''}</span></span>
           </label>
           {form.holiday_themes && (
+            <label className="check-row">
+              <input type="checkbox" checked={form.holiday_colors} onChange={e => set('holiday_colors', e.target.checked)} disabled={busy} />
+              <span><strong>Use holiday colors</strong><span className="api-hint">Also change the colors to the holiday's</span></span>
+            </label>
+          )}
+          {form.holiday_themes && form.holiday_colors && (
             <HolidayBlend value={form.holiday_blend} onChange={(v) => set('holiday_blend', v)} disabled={busy}
               base={form.theme_name || getDefaultTheme()} holiday={tracker.holiday?.theme} />
           )}

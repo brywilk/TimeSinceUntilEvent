@@ -1,5 +1,9 @@
 // Holiday header effects, drawn by the same engine as HeaderEffects.jsx (see the notes at its top).
-// Shapes are drawn on the canvas (no images); where it suits, colors follow the theme.
+// Shapes are drawn on the canvas (no images). Each effect has its festive colors, but in holiday mode
+// without holiday colors (setHolidayTint(true)) they're drawn in the theme's colors instead, e.g.
+// maize-and-blue Christmas lights. Flames stay flame-colored, and the kinara keeps its red, black and
+// green candles, which carry meaning.
+import { readable } from '../contrast';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -18,6 +22,42 @@ function rgba(color, a) {
 let holidayNow = null;
 export const setHolidayDay = (holiday) => { holidayNow = holiday?.id && holiday.day > 0 ? { id: holiday.id, day: holiday.day } : null; };
 const dayOf = (id) => (holidayNow?.id === id ? holidayNow.day : null);
+
+// Theme-colored mode
+let tint = false;
+export const setHolidayTint = (on) => { tint = !!on; cache.at = 0; };
+const cache = { at: 0, base: ['#ffffff'], all: ['#ffffff'] };
+const mix = (hex, to, t) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  const n = /^#?([0-9a-f]{6})$/i.exec(to);
+  if (!m || !n) return hex;
+  const a = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)), b = [0, 2, 4].map(i => parseInt(n[1].slice(i, i + 2), 16));
+  return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('');
+};
+// The theme's distinct colors (main, accent, second color made visible on the background), plus lighter versions
+function themePalette() {
+  const now = performance.now();
+  if (now - cache.at < 1000) return cache;
+  const css = getComputedStyle(document.documentElement);
+  // Computed values come back as rgb(...); the helpers below work in hex
+  const hex = (c) => {
+    const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c);
+    return m ? '#' + [m[1], m[2], m[3]].map(x => Math.round(+x).toString(16).padStart(2, '0')).join('') : c;
+  };
+  const v = (k, f) => hex(css.getPropertyValue(k).trim() || f);
+  const bg = v('--background-color', '#000000');
+  const raw = [v('--primary-color', '#00ff41'), v('--accent-color', '#00ff41'), v('--secondary-color', '#00aa00')];
+  const base = [...new Set(raw.map(c => readable(c, bg, 3).toLowerCase()))];
+  cache.base = base;
+  cache.all = [...base, ...base.map(c => mix(c, '#ffffff', 0.4))];
+  cache.dark = mix(base[0], '#000000', 0.45);
+  cache.at = now;
+  return cache;
+}
+// P(list): the festive list, or the theme palette. C(color, i): one festive color, or the theme's i-th
+const P = (list) => (tint ? themePalette().all : list);
+const C = (color, i = 0) => { if (!tint) return color; const b = themePalette().base; return b[i % b.length]; };
+const DARK = (color) => (tint ? themePalette().dark : color);
 
 export const HOLIDAY_EFFECT_LIST = [
   { id: 'newyear', label: "New Year's", hint: 'Champagne bubbles, gold confetti and midnight fireworks' },
@@ -121,7 +161,7 @@ export const HOLIDAY_ENGINE = {
     count: (w) => w / 12,
     make: (w, h, first) => Math.random() < 0.45
       ? { kind: 'bubble', x: rand(0, w), y: first ? rand(0, h) : h + 4, r: rand(1, 3), vy: rand(20, 50), ph: rand(0, TAU) }
-      : { kind: 'confetti', x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(25, 55), rot: rand(0, TAU), vr: rand(-6, 6), w: rand(3, 6), h: rand(2, 3), color: pick(GOLDS), ph: rand(0, TAU) },
+      : { kind: 'confetti', x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(25, 55), rot: rand(0, TAU), vr: rand(-6, 6), w: rand(3, 6), h: rand(2, 3), color: pick(P(GOLDS)), ph: rand(0, TAU) },
     step: (p, dt, w, h, s, t) => {
       if (p.kind === 'bubble') { p.y -= p.vy * dt; p.x += Math.sin(t * 3 + p.ph) * 8 * dt; return p.y > -5; }
       p.y += p.vy * dt; p.x += Math.sin(t * 2 + p.ph) * 18 * dt; p.rot += p.vr * dt; return p.y < h + 6;
@@ -138,8 +178,8 @@ export const HOLIDAY_ENGINE = {
     tick: (s, dt, w, h, t, bar, mult) => {
       if (t > s.next) {
         s.next = t + rand(0.7, 1.8) / mult;
-        burst(s, rand(w * 0.06, w * 0.94), rand(h * 0.15, h * 0.55), [...GOLDS, '#ff4d6d'], Math.floor(rand(26, 44)), rand(h * 0.5, h * 0.9));
-        if (++s.text % 5 === 0) s.pops.push({ x: rand(w * 0.15, w * 0.85), y: h * 0.75, text: `HAPPY ${year()}!`, color: '#ffd166', life: 1.6 });
+        burst(s, rand(w * 0.06, w * 0.94), rand(h * 0.15, h * 0.55), P([...GOLDS, '#ff4d6d']), Math.floor(rand(26, 44)), rand(h * 0.5, h * 0.9));
+        if (++s.text % 5 === 0) s.pops.push({ x: rand(w * 0.15, w * 0.85), y: h * 0.75, text: `HAPPY ${year()}!`, color: C('#ffd166'), life: 1.6 });
       }
     },
     after: (ctx, w, h, t, c, s, dt) => { drawSparks(ctx, s, dt, 50); drawPopText(ctx, s, dt); }
@@ -156,23 +196,23 @@ export const HOLIDAY_ENGINE = {
     draw: (ctx, p, c, s, t) => {
       const { x, y, size } = p, sw = Math.sin(t * 1.3 + p.ph) * 0.08;
       ctx.save(); ctx.translate(x, y); ctx.rotate(sw);
-      glow(ctx, 0, 0, size * 2.6, '#ff6a3d', 0.35 + Math.sin(t * 6 + p.flick) * 0.05);
+      glow(ctx, 0, 0, size * 2.6, C('#ff6a3d'), 0.35 + Math.sin(t * 6 + p.flick) * 0.05);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
-      g.addColorStop(0, '#ffb070'); g.addColorStop(0.55, '#ff3b30'); g.addColorStop(1, '#a3150c');
+      g.addColorStop(0, tint ? mix(C(''), '#ffffff', 0.45) : '#ffb070'); g.addColorStop(0.55, C('#ff3b30')); g.addColorStop(1, DARK('#a3150c'));
       ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, size * 0.9, size, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,215,0,0.55)'; ctx.lineWidth = 0.8;
+      ctx.strokeStyle = rgba(C('#ffd700', 1), 0.55); ctx.lineWidth = 0.8;
       for (const k of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.ellipse(0, 0, size * 0.9 * Math.abs(k || 0.02), size, 0, 0, TAU); ctx.stroke(); }
-      ctx.fillStyle = '#ffd700';
+      ctx.fillStyle = C('#ffd700', 1);
       ctx.fillRect(-size * 0.45, -size * 1.08, size * 0.9, size * 0.22);
       ctx.fillRect(-size * 0.45, size * 0.88, size * 0.9, size * 0.22);
-      ctx.strokeStyle = '#ffd700'; ctx.beginPath(); ctx.moveTo(0, size * 1.1); ctx.lineTo(0, size * 1.7); ctx.stroke();
+      ctx.strokeStyle = C('#ffd700', 1); ctx.beginPath(); ctx.moveTo(0, size * 1.1); ctx.lineTo(0, size * 1.7); ctx.stroke();
       ctx.restore();
     },
     tick: (s, dt, w, h, t, bar, mult) => {
       if (t > s.next) {
         s.next = t + rand(1.2, 3) / mult;
         const x = rand(w * 0.05, w * 0.95), y = rand(h * 0.55, h * 0.9);
-        burst(s, x, y, ['#ff3b30', '#ffd700', '#fff3b0'], 18, h * 0.4);
+        burst(s, x, y, P(['#ff3b30', '#ffd700', '#fff3b0']), 18, h * 0.4);
       }
     },
     after: (ctx, w, h, t, c, s, dt) => drawSparks(ctx, s, dt, 40, 1.4)
@@ -182,7 +222,7 @@ export const HOLIDAY_ENGINE = {
     count: (w) => w / 26,
     make: (w, h, first, s) => ({
       x: rand(0, w), y: first ? rand(0, h) : h + 12, r: rand(3, 8), vy: rand(14, 34), ph: rand(0, TAU),
-      color: Math.random() < 0.5 ? pick(['#ff4d8d', '#ff2b4e', '#ffc2d6', '#ff85a1']) : (s?.c ? pick([s.c.primary, s.c.accent]) : '#ff4d8d')
+      color: tint ? pick(P([])) : Math.random() < 0.5 ? pick(['#ff4d8d', '#ff2b4e', '#ffc2d6', '#ff85a1']) : (s?.c ? pick([s.c.primary, s.c.accent]) : '#ff4d8d')
     }),
     step: (p, dt, w, h, s, t) => { p.y -= p.vy * dt; p.x += Math.sin(t * 1.6 + p.ph) * 14 * dt; return p.y > -12; },
     draw: (ctx, p, c, s, t, w, h) => {
@@ -199,7 +239,7 @@ export const HOLIDAY_ENGINE = {
     count: (w) => w / 30,
     make: (w, h, first) => Math.random() < 0.1
       ? { kind: 'coin', x: rand(0, w), y: first ? rand(0, h) : -8, vy: rand(40, 70), r: rand(3, 5), spin: rand(0, TAU) }
-      : { kind: 'clover', x: rand(0, w), y: first ? rand(0, h) : -10, vy: rand(18, 38), r: rand(3, 6), rot: rand(0, TAU), vr: rand(-2, 2), ph: rand(0, TAU), color: pick(['#2ecc71', '#1e8449', '#58d68d', '#27ae60']) },
+      : { kind: 'clover', x: rand(0, w), y: first ? rand(0, h) : -10, vy: rand(18, 38), r: rand(3, 6), rot: rand(0, TAU), vr: rand(-2, 2), ph: rand(0, TAU), color: pick(P(['#2ecc71', '#1e8449', '#58d68d', '#27ae60'])) },
     step: (p, dt, w, h, s, t) => {
       p.y += p.vy * dt;
       if (p.kind === 'coin') p.spin += dt * 6; else { p.rot += p.vr * dt; p.x += Math.sin(t * 1.3 + p.ph) * 16 * dt; }
@@ -209,7 +249,7 @@ export const HOLIDAY_ENGINE = {
       if (p.kind === 'coin') {
         const sx = Math.abs(Math.cos(p.spin)) * 0.85 + 0.15;
         ctx.save(); ctx.translate(p.x, p.y); ctx.scale(sx, 1);
-        ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.arc(0, 0, p.r, 0, TAU); ctx.fill();
+        ctx.fillStyle = C('#f1c40f', 1); ctx.beginPath(); ctx.arc(0, 0, p.r, 0, TAU); ctx.fill();
         ctx.strokeStyle = '#b7950b'; ctx.lineWidth = 1; ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(-p.r * 0.5, -p.r * 0.5, p.r * 0.3, p.r * 0.3);
         ctx.restore();
@@ -229,9 +269,9 @@ export const HOLIDAY_ENGINE = {
   eggs: {
     count: (w) => w / 34,
     make: (w, h, first) => Math.random() < 0.35
-      ? { kind: 'petal', x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(16, 32), vx: rand(10, 30), rot: rand(0, TAU), vr: rand(-3, 3), size: rand(2.5, 4.5), color: pick(['#fdf4ff', '#fde68a', '#f9a8d4']) }
+      ? { kind: 'petal', x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(16, 32), vx: rand(10, 30), rot: rand(0, TAU), vr: rand(-3, 3), size: rand(2.5, 4.5), color: pick(P(['#fdf4ff', '#fde68a', '#f9a8d4'])) }
       : { kind: 'egg', x: rand(0, w), y: first ? rand(0, h) : -12, vy: rand(16, 30), r: rand(5, 8), rot: rand(-0.5, 0.5), vr: rand(-0.8, 0.8), ph: rand(0, TAU),
-        base: pick(['#f9a8d4', '#a5f3fc', '#fde68a', '#c4b5fd', '#86efac', '#fdba74']), band: pick(['#ffffff', '#f472b6', '#60a5fa', '#a78bfa', '#34d399']), style: Math.floor(rand(0, 3)) },
+        base: pick(P(['#f9a8d4', '#a5f3fc', '#fde68a', '#c4b5fd', '#86efac', '#fdba74'])), band: tint ? '#ffffff' : pick(['#ffffff', '#f472b6', '#60a5fa', '#a78bfa', '#34d399']), style: Math.floor(rand(0, 3)) },
     step: (p, dt, w, h, s, t) => {
       p.y += p.vy * dt; p.rot += p.vr * dt;
       p.x += (p.kind === 'petal' ? p.vx : Math.sin(t + p.ph) * 10) * dt;
@@ -261,7 +301,7 @@ export const HOLIDAY_ENGINE = {
     setup: () => ({}),
     count: (w) => w / 40,
     make: (w, h, first) => Math.random() < 0.6
-      ? { kind: 'sprout', x: rand(0, w), age: first ? rand(0, 6) : 0, grow: rand(1.8, 3), hold: rand(3, 6), tall: rand(h * 0.12, h * 0.3), ph: rand(0, TAU), color: pick(['#34d399', '#22c55e', '#86efac', '#16a34a']) }
+      ? { kind: 'sprout', x: rand(0, w), age: first ? rand(0, 6) : 0, grow: rand(1.8, 3), hold: rand(3, 6), tall: rand(h * 0.12, h * 0.3), ph: rand(0, TAU), color: pick(P(['#34d399', '#22c55e', '#86efac', '#16a34a'])) }
       : { kind: 'seed', x: first ? rand(0, w) : -8, y: rand(h * 0.1, h * 0.8), vx: rand(15, 35), ph: rand(0, TAU), r: rand(3, 5) },
     step: (p, dt, w, h, s, t) => {
       if (p.kind === 'seed') { p.x += p.vx * dt; p.y += Math.sin(t * 1.5 + p.ph) * 10 * dt; return p.x < w + 10; }
@@ -291,7 +331,7 @@ export const HOLIDAY_ENGINE = {
 
   rainbow: {
     count: (w) => w / 30,
-    make: (w, h) => ({ x: rand(0, w), y: rand(0, h), life: rand(0.5, 1.5), max: 1.5, size: rand(1.5, 3), color: pick([...RAINBOW, '#ffffff']) }),
+    make: (w, h) => ({ x: rand(0, w), y: rand(0, h), life: rand(0.5, 1.5), max: 1.5, size: rand(1.5, 3), color: pick(P([...RAINBOW, '#ffffff'])) }),
     step: (p, dt) => { p.life -= dt; return p.life > 0; },
     draw: (ctx, p) => {
       const a = Math.sin((p.life / p.max) * Math.PI);
@@ -302,7 +342,7 @@ export const HOLIDAY_ENGINE = {
     before: (ctx, w, h, t) => {
       const band = Math.min(h * 0.085, 24), amp = Math.min(h * 0.12, 40), mid = h * 0.55;
       ctx.lineWidth = band; ctx.globalAlpha = 0.28; ctx.lineCap = 'butt';
-      RAINBOW.forEach((color, i) => {
+      (tint ? [...themePalette().base, ...themePalette().base].slice(0, 6) : RAINBOW).forEach((color, i) => {
         ctx.strokeStyle = color; ctx.beginPath();
         for (let x = -10; x <= w + 10; x += 8) {
           const y = mid + (i - 2.5) * band + Math.sin(x * 0.008 + t * 1.1) * amp + Math.sin(x * 0.021 - t * 0.7) * amp * 0.25;
@@ -331,9 +371,9 @@ export const HOLIDAY_ENGINE = {
       for (const p of s.pumpkins) {
         const r = p.r, x = p.x, y = h - r * 0.95;
         const f = 0.75 + Math.sin(t * 9 + p.seed) * 0.12 + Math.sin(t * 17 + p.seed) * 0.08;
-        glow(ctx, x, y, r * 3, '#ff9a1f', 0.3 * f);
+        glow(ctx, x, y, r * 3, C('#ff9a1f', 1), 0.3 * f);
         for (const [dx, sx] of [[-0.45, 0.6], [0.45, 0.6], [0, 0.7]]) {
-          ctx.fillStyle = dx === 0 ? '#ff7518' : '#e8650f';
+          ctx.fillStyle = dx === 0 ? C('#ff7518') : DARK('#e8650f');
           ctx.beginPath(); ctx.ellipse(x + dx * r, y, r * sx, r * 0.85, 0, 0, TAU); ctx.fill();
         }
         ctx.fillStyle = '#3d6b1f'; ctx.fillRect(x - 1.5, y - r * 1.05, 3, r * 0.35);
@@ -363,14 +403,14 @@ export const HOLIDAY_ENGINE = {
 
   marigolds: {
     count: (w) => w / 18,
-    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(18, 40), vx: rand(-8, 14), rot: rand(0, TAU), vr: rand(-4, 4), size: rand(2, 4), color: pick(['#ff8c00', '#ffa500', '#ffd000', '#ff7b00']) }),
+    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(18, 40), vx: rand(-8, 14), rot: rand(0, TAU), vr: rand(-4, 4), size: rand(2, 4), color: pick(P(['#ff8c00', '#ffa500', '#ffd000', '#ff7b00'])) }),
     step: (p, dt, w, h) => { p.y += p.vy * dt; p.x += p.vx * dt; p.rot += p.vr * dt; return p.y < h + 6; },
     draw: (ctx, p) => {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.color;
       ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.6, 0, 0, TAU); ctx.fill(); ctx.restore();
     },
     before: (ctx, w, h, t) => {
-      const colors = ['#ff4d8d', '#ff8c00', '#ffd000', '#34d399', '#4dabf7', '#c026d3'];
+      const colors = P(['#ff4d8d', '#ff8c00', '#ffd000', '#34d399', '#4dabf7', '#c026d3']);
       const fw = Math.max(18, Math.min(28, w / 30)), fh = Math.min(h * 0.32, fw * 1.15), gap = fw * 1.3;
       drawString(ctx, w, w + 1, 0, 'rgba(255,255,255,0.5)', 2);
       for (let i = 0, x = gap / 2; x < w; x += gap, i++) {
@@ -395,17 +435,17 @@ export const HOLIDAY_ENGINE = {
   diyas: {
     setup: (w) => ({ sparks: [], n: Math.max(5, Math.round(w / 70)), next: 0.5 }),
     tick: (s, dt, w, h, t, bar, mult) => {
-      if (t > s.next) { s.next = t + rand(0.08, 0.25) / mult; s.sparks.push({ x: rand(0, w), y: h * rand(0.7, 0.95), vx: rand(-8, 8), vy: -rand(20, 45), life: 1, color: pick(['#ffd166', '#ffb347', '#fff3b0']) }); }
+      if (t > s.next) { s.next = t + rand(0.08, 0.25) / mult; s.sparks.push({ x: rand(0, w), y: h * rand(0.7, 0.95), vx: rand(-8, 8), vy: -rand(20, 45), life: 1, color: pick(P(['#ffd166', '#ffb347', '#fff3b0'])) }); }
     },
     after: (ctx, w, h, t, c, s, dt) => {
       drawSparks(ctx, s, dt, -5, 0.6);
       for (let i = 0; i < s.n; i++) {
         const x = (i + 0.5) * w / s.n, y = h - 7, r = Math.min(11, h * 0.09);
-        ctx.fillStyle = '#b5542b';
+        ctx.fillStyle = tint ? C('', 0) : '#b5542b';
         ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI); ctx.fill();
         ctx.beginPath(); ctx.moveTo(x + r * 0.6, y); ctx.quadraticCurveTo(x + r * 1.25, y - r * 0.15, x + r * 1.2, y - r * 0.35); ctx.lineTo(x + r * 0.9, y); ctx.fill();
-        ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r * 0.9, y); ctx.stroke();
-        ctx.fillStyle = '#ffd166';
+        ctx.strokeStyle = C('#ffd166', 1); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r * 0.9, y); ctx.stroke();
+        ctx.fillStyle = C('#ffd166', 1);
         for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.arc(x + k * r * 0.35, y + r * 0.28, 0.9, 0, TAU); ctx.fill(); }
         flame(ctx, x + r * 1.1, y - r * 0.35, r * 0.35, t, i * 3.1);
       }
@@ -416,7 +456,7 @@ export const HOLIDAY_ENGINE = {
     count: (w) => w / 34,
     make: (w, h, first) => Math.random() < 0.15
       ? { kind: 'acorn', x: rand(0, w), y: first ? rand(0, h) : -8, vy: rand(45, 80), rot: rand(0, TAU), vr: rand(-4, 4), size: rand(3, 4.5) }
-      : { kind: 'leaf', x: rand(0, w), y: first ? rand(0, h) : -12, vy: rand(20, 42), rot: rand(0, TAU), vr: rand(-2.5, 2.5), size: rand(5, 9), ph: rand(0, TAU), color: pick(LEAVES) },
+      : { kind: 'leaf', x: rand(0, w), y: first ? rand(0, h) : -12, vy: rand(20, 42), rot: rand(0, TAU), vr: rand(-2.5, 2.5), size: rand(5, 9), ph: rand(0, TAU), color: pick(P(LEAVES)) },
     step: (p, dt, w, h, s, t) => { p.y += p.vy * dt; p.rot += p.vr * dt; if (p.kind === 'leaf') p.x += Math.sin(t * 1.2 + p.ph) * 40 * dt; return p.y < h + 12; },
     draw: (ctx, p) => {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
@@ -437,7 +477,7 @@ export const HOLIDAY_ENGINE = {
 
   menorah: {
     count: (w) => w / 45,
-    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -8, vy: rand(14, 28), r: rand(2.5, 4.5), rot: rand(0, TAU), vr: rand(-1, 1), color: pick(['#4da3ff', '#c0c7d1', '#ffffff', '#9ecbff']) }),
+    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -8, vy: rand(14, 28), r: rand(2.5, 4.5), rot: rand(0, TAU), vr: rand(-1, 1), color: pick(P(['#4da3ff', '#c0c7d1', '#ffffff', '#9ecbff'])) }),
     step: (p, dt, w, h) => { p.y += p.vy * dt; p.rot += p.vr * dt; return p.y < h + 8; },
     draw: (ctx, p) => {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.strokeStyle = p.color; ctx.lineWidth = 0.9; ctx.globalAlpha = 0.8;
@@ -462,8 +502,8 @@ export const HOLIDAY_ENGINE = {
     draw: (ctx, p) => { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); },
     after: (ctx, w, h, t, c) => {
       const spacing = 120, sag = Math.min(14, h * 0.12);
-      drawString(ctx, w, spacing, sag, 'rgba(40,70,40,0.9)');
-      const colors = ['#ff3b30', '#34c759', '#ffd60a', '#0a84ff', c?.accent || '#ff9f0a'];
+      drawString(ctx, w, spacing, sag, tint ? rgba(DARK(''), 0.9) : 'rgba(40,70,40,0.9)');
+      const colors = tint ? themePalette().base : ['#ff3b30', '#34c759', '#ffd60a', '#0a84ff', c?.accent || '#ff9f0a'];
       const step = Math.floor(t * 2.5);
       stringPoints(w, spacing, sag, 24).forEach((pt, i) => {
         const on = (i + step) % 4 !== 0 || Math.sin(t * 7 + i) > 0.7;
@@ -479,7 +519,7 @@ export const HOLIDAY_ENGINE = {
 
   kinara: {
     count: (w) => w / 40,
-    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(25, 50), rot: rand(0, TAU), vr: rand(-5, 5), w: rand(3, 5), h: rand(2, 3), color: pick(['#e53935', '#2e7d32', '#ffc107', '#111111']) }),
+    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -6, vy: rand(25, 50), rot: rand(0, TAU), vr: rand(-5, 5), w: rand(3, 5), h: rand(2, 3), color: pick(P(['#e53935', '#2e7d32', '#ffc107', '#111111'])) }),
     step: (p, dt, w, h) => { p.y += p.vy * dt; p.rot += p.vr * dt; return p.y < h + 6; },
     draw: (ctx, p) => { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.rot * 1.3)); ctx.fillStyle = p.color; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); },
     after: (ctx, w, h, t) => {
@@ -492,7 +532,7 @@ export const HOLIDAY_ENGINE = {
 
 // A nine-branch menorah: night n lights the n right-most candles, plus the raised helper candle in the middle
 function drawMenorah(ctx, cx, base, size, lit, t) {
-  const gap = size / 9, armY = base - size * 0.45, metal = '#d4af37';
+  const gap = size / 9, armY = base - size * 0.45, metal = C('#d4af37', 1);
   ctx.strokeStyle = metal; ctx.fillStyle = metal; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(cx, base - 3); ctx.lineTo(cx, armY - size * 0.12); ctx.stroke();
   ctx.fillRect(cx - size * 0.18, base - 3, size * 0.36, 3);

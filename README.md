@@ -39,7 +39,7 @@ tools, Slack or an AI assistant.
 ### Trackers and people
 
 - **Shared trackers** for every user (3 each by default, adjustable), each with its own page (`/t/<slug>`),
-  count mode, theme, holiday themes, effects, title style, links and public/private setting
+  count mode, theme, holiday mode, effects, title style, links and public/private setting
 - **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view and
   log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers
 - **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one
@@ -51,11 +51,12 @@ tools, Slack or an AI assistant.
   to its background is lightened just enough to reach 5:1 contrast, keeping its hue
 - **Holidays**: 15 holidays (New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Earth
   Day, Pride Month, Independence Day, Halloween, Día de los Muertos, Diwali, Thanksgiving, Hanukkah,
-  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and a tracker takes on
-  the holiday's colors while it's on, then goes back to your pick. **Blend with your theme** sets how much:
-  **Subtle** (your theme with holiday accents), **Balanced** (default: your main color, holiday accents, a
-  tinted background), **Festive** (holiday colors lead, yours as the accent) or **Holiday only** (the
-  holiday's theme replaces yours). The switch turns it all off. Choose which holidays count, and
+  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday mode** and, while a holiday is on, the
+  header effect switches to the holiday's (Christmas lights, jack-o'-lanterns, hearts…) **drawn in your
+  theme's colors**: your theme keeps its name and colors, so a maize-and-blue theme gets maize-and-blue
+  Christmas lights. Tick **Use holiday colors** to bring in the holiday's colors too, as much as you like:
+  **Subtle** (holiday accents), **Balanced** (default: your main color, holiday accents, a tinted
+  background), **Festive** (holiday colors lead) or **Holiday only**. Pick **which holidays to use**, and
   **change when each one starts and stops** (e.g. Christmas from Dec 1): the change is saved as days
   around the holiday, so it repeats every year, even for holidays whose date moves. Dates that move each
   year (Lunar New Year, Diwali, Hanukkah) are built in through 2030–2035
@@ -132,7 +133,7 @@ tools, Slack or an AI assistant.
 | Can do on that tracker | Member | Manager | Owner | Admin |
 |---|:-:|:-:|:-:|:-:|
 | View it, even if private; log an incident; undo the latest reset | ✅ | ✅ | ✅ | ✅ |
-| Edit name, count mode, theme, holiday themes, effects, links, start date; API keys; add people and change their role | | ✅ | ✅ | ✅ |
+| Edit name, count mode, theme, holiday mode, effects, links, start date; API keys; add people and change their role | | ✅ | ✅ | ✅ |
 | Delete the tracker | | | ✅ | ✅ |
 
 Accounts made for one tracker can't create trackers, can't get site-wide rights and are deleted with the
@@ -234,8 +235,8 @@ locally, copy `.env.example` to `.env`, edit it, and load it before starting:
 set -a; source .env; set +a; npm run dev
 ```
 
-To see what a holiday looks like without waiting for it, start the server with `HOLIDAY_DATE`, turn on
-holiday themes in gear → 🎁 Holidays, and pick **Holiday Calendar** in ✨ Effects:
+To see what a holiday looks like without waiting for it, start the server with `HOLIDAY_DATE` and turn on
+holiday mode in gear → 🎁 Holidays:
 
 ```bash
 HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
@@ -414,8 +415,8 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 |---|---|---|
 | `GET` | `/api/health` | `{ok, awakeWindow}` |
 | `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak, plus `count_mode` and, when counting down, `target_date, target_label, days_until, days_past, countdown_total, target_status` (`ahead`, `today` or `passed`) |
-| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes`, `holiday_blend`, `holiday_set` |
-| `GET` | `/api/global-theme` | Active theme colors; during a holiday with holiday themes on, the holiday's colors blended with yours (see `holiday_blend`) plus `holiday` and `base_theme` |
+| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes` (holiday mode), `holiday_colors`, `holiday_blend`, `holiday_set` |
+| `GET` | `/api/global-theme` | Active theme colors. During a holiday in holiday mode it adds `holiday`, `holiday_mode` and `holiday_colors`; with holiday colors on, the colors are blended (`holiday_blend`) and `holiday_theme` says from which theme. The name stays your theme's |
 | `GET` | `/api/holidays` | `{holiday_themes, holiday_blend, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
 | `GET` | `/api/themes` | All themes with category |
 | `GET` | `/api/t/:slug` | A shared tracker (private ones only for its people and admins), with its effects, title style, `holiday`, `holiday_themes`, `holiday_blend`, `holiday_theme_active` and the same count fields as above. While a holiday is showing, its `theme` is the blended one and `base_theme` names the tracker's own |
@@ -441,7 +442,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 |---|---|---|---|
 | `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
 | `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
-| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, holiday_themes, holiday_blend, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, holiday_themes, holiday_colors, holiday_blend, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
 | `PUT` | `/api/counter/:id/count-mode` | `{mode: "since"\|"until", target_date?: "YYYY-MM-DD", target_label?}`: `until` needs a date of today or later. Returns the countdown fields. Use `global` as the id for the main tracker | Main tracker: settings permission. Others: owner, manager or admin |
 | `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
@@ -475,7 +476,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
-| `PUT` | `/api/holidays` | `{themes?: bool, blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after` and whether it's `custom`. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after` and whether it's `custom`. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)
@@ -639,9 +640,9 @@ npx @modelcontextprotocol/inspector --cli https://<your-tracker-host>/api/v1/mcp
 - **Slack shows `operation_timeout` on the first command of a weekend:** the machine was cold-starting
   (usually right after a deploy). The command still ran. Check History, or just repeat it: a repeated
   reset is recognized and not logged twice.
-- **The page switched to a holiday theme I didn't pick:** holiday themes are on (gear → 🎁 Holidays). Turn them
-  off, or untick that holiday; your own theme comes back straight away. If you want less of it, set
-  **Blend with your theme** to Subtle.
+- **The header effect or colors changed for a holiday:** holiday mode is on (gear → 🎁 Holidays). Turn it
+  off, or untick that holiday. If only the colors bother you, untick **Use holiday colors**, or set the
+  blend to Subtle.
 - **Log incident is missing:** the tracker is counting down (Days Until). Switch it back to Days Since
   under Count & Reset.
 - **Logs:** `flyctl logs`
@@ -658,6 +659,7 @@ job scans the container that's actually running and rebuilds it when a fix is av
 |---|---|---|
 | **Build and start** | Installs everything, checks the server code, builds the web page, starts the server on an empty database and calls a few endpoints | The build breaks, the server doesn't start, or an admin route answers without sign-in |
 | **Dependency audit** | `npm audit` for the server and the web page | A package has a **high** or **critical** known vulnerability |
+| **Private files stay private** | AI agent instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/` and similar) must never be in a public copy | Any such file is tracked in a public copy |
 | **Secret scan** | [gitleaks](https://github.com/gitleaks/gitleaks) over the **whole git history** (rules in [.gitleaks.toml](.gitleaks.toml)) | Anything that looks like a real key, token or password is committed |
 | **CodeQL** | GitHub's code analysis for JavaScript (`security-extended` queries) | Runs on **public** repositories only (free there; private ones need a paid plan). Findings appear under Security → Code scanning |
 | **Daily container scan** | [.github/workflows/container.yml](.github/workflows/container.yml): [Trivy](https://github.com/aquasecurity/trivy) scans the image the Fly app is running, every day at 3:30 AM Eastern | See below |

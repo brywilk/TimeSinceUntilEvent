@@ -6,6 +6,8 @@ name: Security checks
 #   image    - builds the Docker image and starts it with fly.toml's command
 #   deps     - npm audit; fails on high or critical vulnerabilities
 #   secrets  - gitleaks over the whole git history
+#   private-files - AI agent files (CLAUDE.md, AGENTS.md, .claude/ ...) never reach the public copy;
+#              in the private repo it runs a real export through the publish script's leak check
 #   codeql   - GitHub's code analysis for JavaScript; public repositories only (free there,
 #              paid on private ones), results under Security → Code scanning
 on:
@@ -116,6 +118,28 @@ jobs:
           tar -xzf "$file" gitleaks
       - name: Scan the whole history
         run: ./gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+
+  private-files:
+    name: Private files stay private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: No AI agent files in the public copy; a clean export from the private repo
+        run: |
+          agents='(^|/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md)$|(^|/)\.(claude|cursor|codex|agents|gemini|windsurf)/'
+          if [ -x scripts/publish-public.sh ]; then
+            # Private repo: make a real export and check it the same way
+            out="$RUNNER_TEMP/export"
+            scripts/publish-public.sh "$out"
+            found=$(cd "$out" && git ls-files | grep -E "$agents" || true)
+            [ -z "$found" ] || { echo "::error::Agent files would be published: $found"; exit 1; }
+            echo "Export is clean: leak check passed and no agent files"
+          else
+            # Public copy: none of these may exist
+            found=$(git ls-files | grep -E "$agents" || true)
+            [ -z "$found" ] || { echo "::error::Private AI agent files are in this repo and must be removed: $found"; exit 1; }
+            echo "No agent files"
+          fi
 
   codeql:
     name: CodeQL

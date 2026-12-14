@@ -92,26 +92,37 @@ export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects })
       </div>
 
       <label className="switch-row">
-        <input type="checkbox" checked={data.holiday_themes} onChange={e => save({ themes: e.target.checked }, e.target.checked ? 'Holiday themes on' : 'Holiday themes off')} disabled={busy} />
+        <input type="checkbox" checked={data.holiday_themes} onChange={e => save({ themes: e.target.checked }, e.target.checked ? 'Holiday mode on' : 'Holiday mode off')} disabled={busy} />
         <span className="switch" aria-hidden="true" />
         <span>
-          <strong>Holiday themes</strong>
-          <span className="api-hint">During a holiday the main tracker takes on its colors, then goes back to your pick.</span>
+          <strong>Holiday mode</strong>
+          <span className="api-hint">During a holiday the header effect switches to the holiday's (Christmas lights, pumpkins…). Your theme's name and colors stay, and the effect is drawn in them.</span>
         </span>
       </label>
       {data.holiday_themes && (
-        <HolidayBlend value={data.holiday_blend} disabled={busy}
-          holiday={data.current?.theme}
-          onChange={(v) => save({ blend: v }, 'Blend saved')} />
+        <>
+          <label className="check-row">
+            <input type="checkbox" checked={!!data.holiday_colors} onChange={e => save({ colors: e.target.checked }, e.target.checked ? 'Holiday colors on' : 'Holiday colors off')} disabled={busy} />
+            <span>
+              <strong>Use holiday colors</strong>
+              <span className="api-hint">Also change the colors to the holiday's{data.current?.theme ? ` (now ${data.current.theme})` : ''}, blended with your theme as much as you choose below.</span>
+            </span>
+          </label>
+          {data.holiday_colors && (
+            <HolidayBlend value={data.holiday_blend} disabled={busy}
+              holiday={data.current?.theme}
+              onChange={(v) => save({ blend: v }, 'Blend saved')} />
+          )}
+        </>
       )}
       <p className="api-hint">
-        For holiday animations, pick <strong>Holiday Calendar</strong> in{' '}
+        Without holiday mode you can still pick <strong>Holiday Calendar</strong> in{' '}
         {onOpenEffects ? <button type="button" className="link-btn" onClick={onOpenEffects}>Effects</button> : 'Effects'}.
-        Shared trackers can turn holiday themes on in their own settings.
+        Shared trackers have their own holiday mode in their settings.
       </p>
 
       <div className="list-head">
-        <span>Holidays that count</span>
+        <span>Which holidays to use</span>
         <span className="list-head-actions">
           <button type="button" className="link-btn" onClick={() => save({ enabled: data.holidays.map(h => h.id) })} disabled={busy}>All</button>
           <button type="button" className="link-btn" onClick={() => save({ enabled: [] })} disabled={busy}>None</button>

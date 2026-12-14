@@ -329,7 +329,9 @@ export default function AdminSidebar({
         <>
           {currentTheme?.holiday && (
             <div className="notice">
-              {currentTheme.holiday.emoji} <strong>{currentTheme.holiday.name}</strong>: showing the {currentTheme.name} theme until {shortDate(currentTheme.holiday.end)}. {baseThemeName} comes back after.{' '}
+              {currentTheme.holiday.emoji} <strong>{currentTheme.holiday.name}</strong>: {currentTheme.holiday_colors
+                ? <>holiday colors are blended into {baseThemeName} until {shortDate(currentTheme.holiday.end)}.</>
+                : <>holiday mode is on until {shortDate(currentTheme.holiday.end)}: {baseThemeName} keeps its colors, with the holiday's effect.</>}{' '}
               <button type="button" className="link-btn" onClick={() => setPage('holidays')}>Holiday settings</button>
             </div>
           )}
@@ -379,9 +381,9 @@ export default function AdminSidebar({
     },
     {
       key: 'holidays', icon: '🎁', label: 'Holidays', group: 'Look & Feel', show: canEdit,
-      desc: 'Holiday themes and which holidays count',
+      desc: 'Holiday mode and which holidays to use',
       keywords: 'holiday christmas halloween hanukkah diwali new year valentine easter pride thanksgiving kwanzaa lunar calendar',
-      summary: holiday ? `${holiday.emoji} ${holiday.name} is on now` : 'Holiday themes and calendar',
+      summary: holiday ? `${holiday.emoji} ${holiday.name} is on now` : 'Holiday mode and calendar',
       render: () => <HolidaysPanel onChanged={onRotationChange} flash={flash} fail={fail} onOpenEffects={() => setPage('effects')} />
     },
     {

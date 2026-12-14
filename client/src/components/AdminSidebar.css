@@ -1822,3 +1822,9 @@ a.nav-btn { text-decoration: none; }
 .holiday-blend .blend-label { font-size: 0.8em; font-weight: 700; margin-bottom: 6px; }
 .holiday-blend .blend-seg button { font-size: 0.74em; padding-left: 4px; padding-right: 4px; }
 .holiday-blend .api-hint { margin-top: 6px; display: block; }
+
+/* Plain checkbox row (e.g. "Use holiday colors" under the holiday mode switch) */
+.check-row { display: flex; align-items: flex-start; gap: 10px; margin: 2px 0 12px 4px; cursor: pointer; }
+.check-row input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--primary-color); flex: none; }
+.check-row strong { display: block; font-size: 0.85em; }
+.check-row .api-hint { display: block; margin-top: 2px; }

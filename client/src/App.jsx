@@ -12,7 +12,7 @@ import HistoryPage from './components/HistoryPage';
 import MatrixRain from './components/MatrixRain';
 import ElectricBolts from './components/ElectricBolts';
 import { TitleText, resolveTitleStyle, effectIcons, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './components/TitleStyles';
-import HeaderEffect, { resolveEffect, resolveBackground, setHolidayDay, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
+import HeaderEffect, { resolveEffect, resolveBackground, setHolidayDay, setHolidayTint, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
 
 const DEFAULT_TITLE = '⚠️ INCIDENT TRACKER ⚠️';
 const DEFAULT_SUBTITLE = 'Cyber Security Events';
@@ -68,6 +68,7 @@ function App() {
   const [sourceUrl, setSourceUrl] = useState(''); // admins only
   const [rotation, setRotation] = useState({ enabled: false, minutes: 60, pool: 'all' });
   const [siteHoliday, setSiteHoliday] = useState(null); // today's holiday, if one is on
+  const [holidayFlags, setHolidayFlags] = useState({ mode: false, colors: false }); // main tracker's holiday mode
   const [countMode, setCountMode] = useState(null); // main tracker's count mode, from the counter
 
   const handleLogout = () => {
@@ -145,6 +146,7 @@ function App() {
       setFooterText(data.footer_text || '');
       setSourceUrl(data.source_url || '');
       setSiteHoliday(data.holiday || null);
+      setHolidayFlags({ mode: !!data.holiday_themes, colors: !!data.holiday_colors });
       setRotation({
         enabled: !!data.theme_rotate_enabled,
         minutes: data.theme_rotate_minutes || 60,
@@ -228,10 +230,15 @@ function App() {
   // Today's holiday (for the Holiday Calendar effect, and the candles on the menorah and kinara)
   const holiday = publicTracker ? publicTracker.holiday : siteHoliday;
   useEffect(() => { setHolidayDay(holiday); }, [holiday?.id, holiday?.day]);
+  // Holiday mode: during a holiday the header effect becomes the holiday's. The theme stays unless
+  // "Use holiday colors" is on; without it the holiday effects are drawn in the theme's colors.
+  const holidayMode = !!holiday && (publicTracker ? !!publicTracker.holiday_theme_active : holidayFlags.mode);
+  const holidayColors = holidayMode && (publicTracker ? !!publicTracker.holiday_colors : holidayFlags.colors);
+  useEffect(() => { setHolidayTint(holidayMode && !holidayColors); }, [holidayMode, holidayColors]);
 
   // A shared tracker can pick its own header effect; otherwise the main tracker's applies
   const fx = (() => {
-    const chosen = effectPreview?.effect || (publicTracker ? publicTracker.header_effect : headerEffect) || DEFAULT_HEADER_EFFECT;
+    const chosen = effectPreview?.effect || (holidayMode ? 'holiday' : null) || (publicTracker ? publicTracker.header_effect : headerEffect) || DEFAULT_HEADER_EFFECT;
     const level = effectPreview?.level || (publicTracker ? publicTracker.header_effect_level : headerLevel) || 'normal';
     return { ...resolveEffect(chosen, days, view.theme, holiday), level };
   })();

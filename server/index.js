@@ -81,6 +81,8 @@ async function initDb(path = dbLocation().path) {
     { table: 'counters', column: 'holiday_themes', definition: 'BOOLEAN DEFAULT 0' },
     { table: 'global_settings', column: 'holiday_themes', definition: 'BOOLEAN DEFAULT 0' },
     { table: 'global_settings', column: 'holiday_blend', definition: 'INTEGER DEFAULT 50' },
+    { table: 'global_settings', column: 'holiday_colors', definition: 'BOOLEAN DEFAULT 0' },
+    { table: 'counters', column: 'holiday_colors', definition: 'BOOLEAN DEFAULT 0' },
     { table: 'counters', column: 'holiday_blend', definition: 'INTEGER DEFAULT 50' },
     { table: 'global_settings', column: 'holiday_set', definition: 'TEXT' },
     { table: 'global_settings', column: 'holiday_dates', definition: 'TEXT' },
@@ -447,10 +449,14 @@ app.get('/api/global-theme', async (req, res) => {
     if (!theme) {
       return res.status(500).json({ error: 'Theme not found' });
     }
-    // Holiday themes: while a switched-on holiday is on, it takes over; the saved pick comes back after
+    // Holiday mode: during a holiday the header effect follows it. The theme (name and colors) stays,
+    // unless "Use holiday colors" is on, which blends in the holiday's colors.
     const hol = await siteHolidays();
-    const holiday = hol.themesOn && hol.holiday ? await holidayLook(hol.holiday, theme, hol.blend) : null;
-    if (holiday) return res.json({ ...holiday, holiday: hol.holiday, base_theme: theme.name });
+    if (hol.themesOn && hol.holiday) {
+      const look = hol.colorsOn ? await holidayLook(hol.holiday, theme, hol.blend) : null;
+      if (look) return res.json({ ...look, holiday: hol.holiday, holiday_mode: true, holiday_colors: true, base_theme: theme.name });
+      return res.json({ ...theme, holiday: hol.holiday, holiday_mode: true, holiday_colors: false });
+    }
     res.json(theme);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -546,7 +552,7 @@ app.get('/api/global-settings', async (req, res) => {
   try {
     const settings = await db.get('SELECT * FROM global_settings WHERE id = 1');
     const hol = await siteHolidays();
-    const holidays = { holiday: hol.holiday, holiday_themes: hol.themesOn, holiday_blend: hol.blend, holiday_set: hol.set };
+    const holidays = { holiday: hol.holiday, holiday_themes: hol.themesOn, holiday_colors: hol.colorsOn, holiday_blend: hol.blend, holiday_set: hol.set };
     res.json(settings ? { ...settings, links: globalLinks(settings), ...siteConfig(req.user), ...holidays } : { ...siteConfig(req.user), ...holidays });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -753,10 +759,10 @@ const holidayNow = () => {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date();
 };
 async function siteHolidays() {
-  const gs = await db.get('SELECT holiday_themes, holiday_set, holiday_dates, holiday_blend FROM global_settings WHERE id = 1');
+  const gs = await db.get('SELECT holiday_themes, holiday_set, holiday_dates, holiday_blend, holiday_colors FROM global_settings WHERE id = 1');
   const set = parseHolidaySet(gs?.holiday_set);
   const dates = parseHolidayDates(gs?.holiday_dates);
-  return { themesOn: !!gs?.holiday_themes, blend: blendLevel(gs?.holiday_blend), set, dates, holiday: currentHoliday(set, holidayNow(), dates) };
+  return { themesOn: !!gs?.holiday_themes, colorsOn: !!gs?.holiday_colors, blend: blendLevel(gs?.holiday_blend), set, dates, holiday: currentHoliday(set, holidayNow(), dates) };
 }
 const holidayTheme = (h) => (h?.theme ? db.get('SELECT * FROM themes WHERE name = ?', [h.theme]) : null);
 
@@ -791,7 +797,8 @@ function blendThemes(base, hol, level) {
 async function holidayLook(holiday, base, level) {
   const hol = await holidayTheme(holiday);
   if (!hol) return null;
-  return { ...blendThemes(base, hol, level), name: hol.name, holiday_blend: level };
+  // Only the colors change: the theme keeps its own name (holiday_theme says where the colors came from)
+  return { ...blendThemes(base, hol, level), name: base?.name || hol.name, category: base?.category || hol.category, holiday_theme: hol.name, holiday_blend: level };
 }
 
 // Public-facing shape of a tracker; owner-only fields added when `full`
@@ -803,7 +810,7 @@ async function trackerView(counter, full = false) {
   const holidayOn = !!counter.holiday_themes && !!hol.holiday;
   const blend = blendLevel(counter.holiday_blend);
   let baseTheme = theme?.name || null;
-  if (holidayOn) {
+  if (holidayOn && counter.holiday_colors) {
     // Trackers without their own theme blend with the site's theme
     const base = theme || await db.get('SELECT t.* FROM themes t JOIN global_settings g ON g.active_theme = t.name WHERE g.id = 1');
     baseTheme = base?.name || null;
@@ -830,7 +837,8 @@ async function trackerView(counter, full = false) {
     holiday: hol.holiday,
     holiday_theme_active: holidayOn,
     holiday_blend: blend,
-    ...(holidayOn ? { base_theme: baseTheme } : {}),
+    holiday_colors: !!counter.holiday_colors,
+    ...(holidayOn && counter.holiday_colors ? { base_theme: baseTheme } : {}),
     ...countdownFields(counter),
     theme
   };
@@ -967,6 +975,7 @@ app.put('/api/counter/:id', async (req, res) => {
       if (!BLEND_LEVELS.includes(Number(req.body.holiday_blend))) return res.status(400).json({ error: 'Blend must be 25, 50, 75 or 100' });
       updates.holiday_blend = Number(req.body.holiday_blend);
     }
+    if (req.body.holiday_colors !== undefined) updates.holiday_colors = req.body.holiday_colors ? 1 : 0;
     if (theme_name !== undefined) {
       if (!await db.get('SELECT 1 FROM themes WHERE name = ?', [theme_name])) {
         return res.status(400).json({ error: 'Unknown theme' });
@@ -1207,7 +1216,7 @@ app.put('/api/counter/:id/count-mode', async (req, res) => {
 app.get('/api/holidays', async (req, res) => {
   try {
     const hol = await siteHolidays();
-    res.json({ holiday_themes: hol.themesOn, holiday_blend: hol.blend, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow(), hol.dates) });
+    res.json({ holiday_themes: hol.themesOn, holiday_colors: hol.colorsOn, holiday_blend: hol.blend, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow(), hol.dates) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load holidays' });
   }
@@ -1218,7 +1227,7 @@ app.get('/api/holidays', async (req, res) => {
 app.put('/api/holidays', async (req, res) => {
   try {
     if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
-    const { themes, blend, enabled, dates } = req.body || {};
+    const { themes, colors, blend, enabled, dates } = req.body || {};
     const updates = {};
     if (dates !== undefined) {
       if (!dates || typeof dates !== 'object' || Array.isArray(dates)) return res.status(400).json({ error: 'dates must be an object' });
@@ -1235,6 +1244,7 @@ app.put('/api/holidays', async (req, res) => {
       updates.holiday_dates = Object.keys(saved).length ? JSON.stringify(saved) : null;
     }
     if (themes !== undefined) updates.holiday_themes = themes ? 1 : 0;
+    if (colors !== undefined) updates.holiday_colors = colors ? 1 : 0;
     if (blend !== undefined) {
       if (!BLEND_LEVELS.includes(Number(blend))) return res.status(400).json({ error: 'Blend must be 25, 50, 75 or 100' });
       updates.holiday_blend = Number(blend);
@@ -1249,7 +1259,7 @@ app.put('/api/holidays', async (req, res) => {
     await db.run(`UPDATE global_settings SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = 1`, Object.values(updates));
     await logAction(req.user.id, 'HOLIDAYS_CHANGED', JSON.stringify(req.body), getClientIp(req));
     const hol = await siteHolidays();
-    res.json({ holiday_themes: hol.themesOn, holiday_blend: hol.blend, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow(), hol.dates) });
+    res.json({ holiday_themes: hol.themesOn, holiday_colors: hol.colorsOn, holiday_blend: hol.blend, enabled: hol.set, current: hol.holiday, holidays: holidayCalendar(hol.set, holidayNow(), hol.dates) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to save holidays' });
   }

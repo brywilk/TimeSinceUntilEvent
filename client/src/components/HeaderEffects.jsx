@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import './HeaderEffects.css';
 import { HOLIDAY_ENGINE, HOLIDAY_EFFECT_LIST } from './HolidayEffects';
-export { setHolidayDay } from './HolidayEffects';
+export { setHolidayDay, setHolidayTint } from './HolidayEffects';
 
 // Animated backdrops for the title bar. Lightning (the default) is drawn by ElectricBolts;
 // everything else is drawn here on one canvas behind the title. Each effect is a small object:
