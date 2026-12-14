@@ -1810,3 +1810,9 @@ a.nav-btn { text-decoration: none; }
 .date-editor .pw-row button { font-size: 0.72em; padding: 6px; }
 .holiday-list .date-row label { padding: 0; cursor: default; align-items: stretch; }
 .holiday-list .date-row input { height: auto; }
+
+/* Export incidents */
+.export-panel .export-period { display: flex; gap: 8px; margin: -4px 0 12px; }
+.export-panel .export-period select { flex: 1; min-width: 0; }
+.export-panel .settings-group select { width: 100%; }
+.export-panel .pw-row .primary { width: 100%; }

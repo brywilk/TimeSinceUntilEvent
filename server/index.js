@@ -1209,6 +1209,16 @@ app.get('/api/security-events', async (req, res) => {
 });
 
 // Reset history endpoints
+const HISTORY_PAGE_SIZE = 10;
+const localYearMonth = (raw) => {
+  if (!raw) return { year: null, month: null };
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: TRACKER_TZ, year: 'numeric', month: 'numeric' }).formatToParts(fromSqliteUtc(raw));
+  return { year: +parts.find(p => p.type === 'year').value, month: +parts.find(p => p.type === 'month').value };
+};
+const prevStreak = (raw) => {
+  try { const p = JSON.parse(raw || 'null'); return p && Number.isFinite(p.days_since) ? p.days_since : null; } catch { return null; }
+};
+
 app.get('/api/counter/:id/history', async (req, res) => {
   try {
     const counter = await db.get('SELECT * FROM counters WHERE id = ?', [req.params.id]);
@@ -1220,18 +1230,133 @@ app.get('/api/counter/:id/history', async (req, res) => {
       `SELECT rh.*, u.username FROM reset_history rh
        LEFT JOIN users u ON rh.user_id = u.id
        WHERE rh.counter_id = ?
-       ORDER BY rh.reset_at DESC`,
+       ORDER BY rh.reset_at DESC, rh.id DESC`,
       [req.params.id]
     );
-    const entries = history.map(({ prev_state, ...rest }) => rest);
+    // Month buckets use the tracker's time zone, so an 11 PM reset on the 31st stays in that month
+    const all = history.map(({ prev_state, ...rest }) => ({ ...rest, ...localYearMonth(rest.reset_at), streak_days: prevStreak(prev_state) }));
+    const periods = [];
+    for (const e of all) {
+      const last = periods[periods.length - 1];
+      if (last && last.year === e.year && last.month === e.month) last.count++;
+      else periods.push({ year: e.year, month: e.month, count: 1 });
+    }
+    const year = parseInt(req.query.year, 10) || null;
+    const month = year ? (parseInt(req.query.month, 10) || null) : null;
+    const filtered = all.filter(e => (!year || e.year === year) && (!month || e.month === month));
+    const perPage = HISTORY_PAGE_SIZE;
+    const pages = Math.max(1, Math.ceil(filtered.length / perPage));
+    const page = Math.min(Math.max(parseInt(req.query.page, 10) || 1, 1), pages);
+    const entries = filtered.slice((page - 1) * perPage, page * perPage);
     res.json({
       entries: req.user ? entries : entries.map(({ username, user_id, ...rest }) => rest),
+      total: filtered.length,
+      all_total: all.length,
+      page, pages, per_page: perPage,
+      year, month, periods,
+      latest_id: all[0]?.id ?? null,
       can_undo: await canResetCounter(req.user, counter),
       can_clear_record: !!req.user && (counter.is_global ? req.user.isAdmin : canEditTracker(req.user, counter)),
       longest_streak: counter.longest_streak || 0
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin export of incident history. ?counter=all|<id>&format=csv|json&year=YYYY&month=M
+const csvCell = (v) => {
+  let t = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; // keep spreadsheets from running it as a formula
+  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+// What there is to export: every tracker with its incident count and the months that have incidents
+app.get('/api/admin/export/summary', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  try {
+    const trackers = await db.all(
+      `SELECT c.id, c.name, c.is_global, (SELECT COUNT(*) FROM reset_history h WHERE h.counter_id = c.id) AS incidents
+       FROM counters c ORDER BY c.is_global DESC, c.name COLLATE NOCASE`);
+    const rows = await db.all('SELECT counter_id, reset_at FROM reset_history');
+    const periods = {};
+    for (const r of rows) {
+      const { year, month } = localYearMonth(r.reset_at);
+      const key = `${year}-${month}`;
+      for (const scope of ['all', String(r.counter_id)]) {
+        const list = (periods[scope] ||= {});
+        list[key] = list[key] || { year, month, count: 0 };
+        list[key].count++;
+      }
+    }
+    const sorted = Object.fromEntries(Object.entries(periods).map(([k, v]) =>
+      [k, Object.values(v).sort((a, b) => b.year - a.year || b.month - a.month)]));
+    res.json({
+      timezone: TRACKER_TZ,
+      total: rows.length,
+      trackers: trackers.map(t => ({ id: t.is_global ? 'global' : t.id, counter_id: t.id, name: t.name, main: !!t.is_global, incidents: t.incidents })),
+      periods: sorted
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load export summary' });
+  }
+});
+
+app.get('/api/admin/export/incidents', async (req, res) => {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access required' });
+  try {
+    const which = String(req.query.counter || 'all');
+    const format = req.query.format === 'json' ? 'json' : 'csv';
+    const year = parseInt(req.query.year, 10) || null;
+    const month = year ? (parseInt(req.query.month, 10) || null) : null;
+    if (month && (month < 1 || month > 12)) return res.status(400).json({ error: 'Month must be 1-12' });
+    const params = [];
+    let where = '';
+    if (which !== 'all') {
+      const counter = await resolveCounter(which);
+      if (!counter) return res.status(404).json({ error: 'Tracker not found' });
+      where = 'WHERE rh.counter_id = ?';
+      params.push(counter.id);
+    }
+    const rows = await db.all(
+      `SELECT rh.id, rh.counter_id, rh.reason, rh.reset_at, rh.prev_state, u.username, c.name AS tracker, c.is_global
+       FROM reset_history rh
+       LEFT JOIN users u ON rh.user_id = u.id
+       LEFT JOIN counters c ON rh.counter_id = c.id
+       ${where}
+       ORDER BY rh.reset_at DESC, rh.id DESC`, params);
+    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: TRACKER_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const localStamp = (d) => { const p = Object.fromEntries(fmt.formatToParts(d).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`; };
+    const incidents = rows.map(r => {
+      const when = r.reset_at ? fromSqliteUtc(r.reset_at) : null;
+      const ym = localYearMonth(r.reset_at);
+      return {
+        id: r.id,
+        tracker: r.tracker || '(deleted tracker)',
+        tracker_id: r.is_global ? 'global' : r.counter_id,
+        reset_at: when ? when.toISOString() : null,
+        local_time: when ? localStamp(when) : '',
+        reason: r.reason || '',
+        logged_by: r.username || '',
+        streak_days: prevStreak(r.prev_state),
+        ...ym
+      };
+    }).filter(i => (!year || i.year === year) && (!month || i.month === month))
+      .map(({ year: _y, month: _m, ...rest }) => rest);
+
+    const scope = which === 'all' ? 'all-trackers' : `tracker-${which}`;
+    const period = year ? `-${year}${month ? '-' + String(month).padStart(2, '0') : ''}` : '';
+    const name = `incidents-${scope}${period}.${format}`;
+    await logAction(req.user.id, 'INCIDENTS_EXPORTED', `${incidents.length} incident(s), ${scope}${period}, ${format}`, getClientIp(req));
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    if (format === 'json') {
+      return res.json({ exported_at: new Date().toISOString(), timezone: TRACKER_TZ, count: incidents.length, incidents });
+    }
+    const cols = ['id', 'tracker', 'tracker_id', 'reset_at', 'local_time', 'reason', 'logged_by', 'streak_days'];
+    const lines = [cols.join(','), ...incidents.map(i => cols.map(c => csvCell(i[c])).join(','))];
+    res.type('text/csv').send('\uFEFF' + lines.join('\r\n') + '\r\n');
+  } catch (err) {
+    res.status(500).json({ error: 'Export failed' });
   }
 });
 

@@ -16,7 +16,9 @@ tools, Slack or an AI assistant.
   afterwards it shows how long ago the date was. Switch back to Days Since at any time
 - **Start date**: say when the current streak began and the count is worked out from it; the record updates
   when that streak ends
-- **Incident history** with reasons; the most recent reset can be **undone** if it was logged by mistake
+- **Incident history** with reasons, 10 to a page (newest first). Browse **All**, **By year** (each month shows
+  how many incidents it had) or **By month**; the arrows step to the next year or month that has incidents.
+  The most recent reset can be **undone** if it was logged by mistake
 
 ### Trackers and people
 
@@ -82,6 +84,10 @@ tools, Slack or an AI assistant.
 
 - **Permissions per account**: reset the counter, change settings, admin
 - **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
+- **Export incidents** (gear → 📤 Export Incidents): download history as **CSV** (Excel, Numbers, Google Sheets)
+  or **JSON**, for every tracker or one, for all time, a year or a single month. Each row has the tracker,
+  UTC and local time, reason, who logged it and how long the streak before it lasted. Exports are recorded
+  in the Activity Log
 - **Security**: 14-character minimum passwords, bcrypt hashing, 30-day sessions that renew on each visit,
   changing a password signs out other sessions, optional sign-in restriction by country
 - Footer text and a source-code link that only admins see
@@ -332,7 +338,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `GET` | `/api/themes` | All themes with category |
 | `GET` | `/api/t/:slug` | A shared tracker (private ones only for its people and admins), with its effects, title style, `holiday`, `holiday_themes`, `holiday_theme_active` and the same count fields as above. Its `theme` is the holiday's while one is showing |
 | `GET` | `/api/counter/:id` | A tracker by id |
-| `GET` | `/api/counter/:id/history` | `{entries, can_undo, can_clear_record, longest_streak}`; usernames only for signed-in users |
+| `GET` | `/api/counter/:id/history?page=1&year=2026&month=12` | 10 per page, newest first: `{entries, total, page, pages, per_page, year, month, periods: [{year, month, count}], latest_id, can_undo, can_clear_record, longest_streak}`. `year` and `month` are optional filters in the tracker's time zone; usernames only for signed-in users |
 | `GET` | `/api/counter/:id/feeds` | Ticker feed sources |
 | `GET` | `/api/security-events` | Latest events for the ticker |
 | `GET` | `/api/threat-level` | SANS ISC Infocon `{level, checkedAt}` (green/yellow/orange/red) |
@@ -442,6 +448,8 @@ Delete a tracker with `DELETE /api/counter/:id`.
 | `POST` | `/api/admin/database/restore` | `{backup, password}` | Restore a saved backup |
 | `POST` | `/api/admin/database/restore-upload` | Raw `.db` file (`application/octet-stream`); `X-Confirm-Password` header | Restore an uploaded file |
 | `POST` | `/api/admin/database/location` | `{path, mode: "move" \| "open", password}` | Move the data to a new file, or switch to an existing tracker database |
+| `GET` | `/api/admin/export/summary` | | Every tracker with its incident count, and the months that have incidents (`periods.all`, `periods[<counter id>]`) |
+| `GET` | `/api/admin/export/incidents?counter=all&format=csv&year=2026&month=12` | | Download incidents. `counter` is `all`, `global` or a tracker id; `format` is `csv` or `json`; `year` and `month` are optional |
 
 ---
 

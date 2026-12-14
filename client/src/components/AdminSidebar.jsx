@@ -10,6 +10,7 @@ import UsersPanel from './UsersPanel';
 import AccountPanel from './AccountPanel';
 import EndpointsPanel from './EndpointsPanel';
 import DatabasePanel from './DatabasePanel';
+import ExportPanel from './ExportPanel';
 import AllTrackersPanel from './AllTrackersPanel';
 import EffectPicker from './EffectPicker';
 import StartDatePanel from './StartDatePanel';
@@ -463,6 +464,13 @@ export default function AdminSidebar({
       keywords: 'database backup restore storage',
       summary: 'Backups and restore',
       render: () => <DatabasePanel flash={flash} fail={fail} />
+    },
+    {
+      key: 'export', icon: '📤', label: 'Export Incidents', group: 'Admin', show: isAdmin,
+      desc: 'Download incident history as CSV or JSON',
+      keywords: 'export download csv json spreadsheet excel incidents history report',
+      summary: 'CSV or JSON download',
+      render: () => <ExportPanel flash={flash} fail={fail} />
     },
     {
       key: 'log', icon: '📋', label: 'Activity Log', group: 'Admin', show: isAdmin,
