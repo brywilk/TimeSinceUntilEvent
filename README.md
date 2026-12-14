@@ -17,7 +17,9 @@ tools, Slack or an AI assistant.
   make API keys, export incidents.
 - **Hook it up:** reset or check it from scripts (API key), Slack (`/incident`) or an AI assistant (MCP).
 - **Stays safe:** every deploy runs free security checks first (dependency audit, secret scan, a build
-  and start test, and CodeQL on public copies). See [Security checks](#️-security-checks).
+  and start test, and CodeQL on public copies). The checks also run daily, a daily scan rebuilds the
+  running container when a fix is out, and Dependabot looks for updates every day. See
+  [Security checks](#️-security-checks).
 
 ## ✨ Features
 
@@ -648,8 +650,9 @@ npx @modelcontextprotocol/inspector --cli https://<your-tracker-host>/api/v1/mcp
 ## 🛡️ Security checks
 
 Free checks run in GitHub Actions ([.github/workflows/security.yml](.github/workflows/security.yml)) on every
-push to `main` **before it deploys**, on pull requests, every Monday, and whenever you run them by hand. If
-any check fails, the deploy doesn't happen and the site keeps running the last good version.
+push to `main` **before it deploys**, on pull requests, **every day**, and whenever you run them by hand. If
+any check fails, the deploy doesn't happen and the site keeps running the last good version. A second daily
+job scans the container that's actually running and rebuilds it when a fix is available (below).
 
 | Check | What it does | Fails when |
 |---|---|---|
@@ -657,7 +660,26 @@ any check fails, the deploy doesn't happen and the site keeps running the last g
 | **Dependency audit** | `npm audit` for the server and the web page | A package has a **high** or **critical** known vulnerability |
 | **Secret scan** | [gitleaks](https://github.com/gitleaks/gitleaks) over the **whole git history** (rules in [.gitleaks.toml](.gitleaks.toml)) | Anything that looks like a real key, token or password is committed |
 | **CodeQL** | GitHub's code analysis for JavaScript (`security-extended` queries) | Runs on **public** repositories only (free there; private ones need a paid plan). Findings appear under Security → Code scanning |
-| **Dependabot** | [.github/dependabot.yml](.github/dependabot.yml): a weekly pull request for package and Action updates | Never fails; it proposes updates |
+| **Daily container scan** | [.github/workflows/container.yml](.github/workflows/container.yml): [Trivy](https://github.com/aquasecurity/trivy) scans the image the Fly app is running, every day at 3:30 AM Eastern | See below |
+| **Dependabot** | [.github/dependabot.yml](.github/dependabot.yml): checks **daily** and opens a pull request for package and Action updates | Never fails; it proposes updates |
+
+**Daily container scan and rebuild**
+
+1. Finds the image the Fly machine is running and scans its Alpine and Node packages.
+2. If there's a **HIGH** or **CRITICAL** vulnerability **that has a fix**, it rebuilds **the same commit**
+   with no cache, which picks up the latest `node:22-alpine` and Alpine updates, and deploys it. It rebuilds
+   what's already running, so a rebuild never ships code that hasn't passed the checks.
+3. It scans the new image and checks `/api/health`. If anything fixable is still there, the run **fails**
+   with the list: that needs a package update in the code, which is usually already a Dependabot pull
+   request.
+
+A clean scan changes nothing. To rebuild anyway: Actions → Daily container scan → Run workflow, tick
+**Rebuild**. It shares a queue with the normal deploy, so the two never overlap. It needs the same
+`FLY_API_TOKEN` secret and a real app name in `fly.toml`; without them it does nothing.
+
+The image is built in two stages, and the running image has only Node and the app: no npm, npx, yarn or
+corepack. Those come with the Node base image, the app never uses them, and they're where most
+container-scan findings come from. (So `npm` isn't available in `flyctl ssh console`; use `node`.)
 
 **Checking that they work**
 
@@ -670,8 +692,10 @@ any check fails, the deploy doesn't happen and the site keeps running the last g
   gitleaks git --config .gitleaks.toml --redact .     # brew install gitleaks
   ```
 
-- Turn on **Dependabot alerts** and **Dependabot security updates** in Settings → Code security, so GitHub
-  also warns about and fixes vulnerable packages between runs (free).
+- Turn on **Dependabot alerts** and **Dependabot security updates** in Settings → Code security (free).
+  Version updates are checked daily; security updates are opened as soon as an advisory is published,
+  without waiting for the schedule.
+- Same container scan by hand: `trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed <image>`.
 - **Emergency deploy** while a check is failing: Actions → Deploy to Fly.io → Run workflow, tick **Skip the
   security checks**. Fix the check afterwards.
 - A doc example that looks like a secret can be allowed in `.gitleaks.toml`; keep the pattern as narrow as

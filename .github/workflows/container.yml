@@ -1,0 +1,138 @@
+name: Daily container scan
+
+# Every day, scans the image the Fly app is actually running for known vulnerabilities (Trivy: Alpine
+# packages and Node packages). If it finds a HIGH or CRITICAL one that has a fix, it rebuilds the same
+# commit with no cache, which pulls the latest node:22-alpine base and Alpine updates, deploys it, and scans
+# again. If the new image still has a fixable issue, the run fails: that needs a package update in the
+# code (usually a Dependabot pull request).
+#
+# Needs the FLY_API_TOKEN repository secret and a real app name in fly.toml; otherwise it does nothing.
+# Run it by hand from Actions → Daily container scan → Run workflow (tick "Rebuild" to force a rebuild).
+on:
+  schedule:
+    - cron: '30 8 * * *'   # 3:30 AM Eastern (4:30 AM in summer): quiet hours, before the 6:00 AM tick
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild and deploy even if the scan is clean
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan running image
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      TRIVY_VERSION: 0.76.2
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check setup
+        id: setup
+        run: |
+          app=$(sed -n 's/^app *= *"\([^"]*\)".*/\1/p' fly.toml)
+          if [ -z "$FLY_API_TOKEN" ] || [ -z "$app" ] || [ "$app" = "your-app-name" ]; then
+            echo "No FLY_API_TOKEN secret or no app name in fly.toml; nothing to scan."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "app=$app" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Fly.io
+        if: steps.setup.outputs.ready == 'true'
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Install Trivy (checksum verified)
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          file="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sSfLO "$base/$file"
+          curl -sSfL "$base/trivy_${TRIVY_VERSION}_checksums.txt" | grep " $file\$" | sha256sum -c -
+          tar -xzf "$file" trivy
+          sudo mv trivy /usr/local/bin/trivy
+
+      - name: Registry sign-in
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          # Fly tokens contain commas, so they go in a Docker config instead of Trivy's flags
+          mkdir -p "$RUNNER_TEMP/docker"
+          auth=$(printf 'x:%s' "$FLY_API_TOKEN" | base64 -w0)
+          printf '{"auths":{"registry.fly.io":{"auth":"%s"}}}' "$auth" > "$RUNNER_TEMP/docker/config.json"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker" >> "$GITHUB_ENV"
+
+      - name: Find the running image
+        if: steps.setup.outputs.ready == 'true'
+        id: running
+        run: |
+          flyctl machines list -a "${{ steps.setup.outputs.app }}" --json > machines.json
+          image=$(jq -r '[.[] | select(.state=="started" or .state=="suspended" or .state=="stopped")][0].config.image // empty' machines.json)
+          sha=$(jq -r '[.[] | .image_ref.labels.GH_SHA // empty][0] // empty' machines.json)
+          [ -n "$image" ] || { echo "No machine found for the app"; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Running image: $image (commit ${sha:-unknown})"
+
+      - name: Scan running image
+        if: steps.setup.outputs.ready == 'true'
+        id: scan
+        run: |
+          trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format json --output scan.json "${{ steps.running.outputs.image }}"
+          count=$(jq '[.Results[]?.Vulnerabilities[]?] | length' scan.json)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Running image"
+            echo "\`${{ steps.running.outputs.image }}\`"
+            echo
+            echo "**$count** fixable HIGH/CRITICAL vulnerabilities"
+            jq -r '[.Results[]?.Vulnerabilities[]?] | .[:25][] | "- \(.Severity) \(.PkgName) \(.InstalledVersion) → \(.FixedVersion) (\(.VulnerabilityID))"' scan.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rebuild and deploy the same commit
+        if: steps.setup.outputs.ready == 'true' && (steps.scan.outputs.count != '0' || inputs.rebuild)
+        run: |
+          # Rebuild exactly what is running (it already passed the security checks), not newer code
+          if [ -n "${{ steps.running.outputs.sha }}" ] && git cat-file -e "${{ steps.running.outputs.sha }}^{commit}" 2>/dev/null; then
+            git checkout -q "${{ steps.running.outputs.sha }}"
+          else
+            git fetch -q --depth=50 origin "${{ steps.running.outputs.sha }}" 2>/dev/null && git checkout -q FETCH_HEAD \
+              || echo "Running commit unknown; rebuilding the latest main"
+          fi
+          flyctl deploy --remote-only --no-cache
+          echo "Rebuilt and deployed $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "REBUILT=true" >> "$GITHUB_ENV"
+
+      - name: Scan the new image
+        if: env.REBUILT == 'true'
+        run: |
+          image=$(flyctl machines list -a "${{ steps.setup.outputs.app }}" --json | jq -r '[.[] | .config.image][0]')
+          trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format json --output rescan.json "$image"
+          left=$(jq '[.Results[]?.Vulnerabilities[]?] | length' rescan.json)
+          {
+            echo "### After rebuild"
+            echo "\`$image\`: **$left** fixable HIGH/CRITICAL vulnerabilities left"
+            jq -r '[.Results[]?.Vulnerabilities[]?] | .[:25][] | "- \(.Severity) \(.PkgName) \(.InstalledVersion) → \(.FixedVersion) in \(.PkgPath // "OS")"' rescan.json
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$left" != "0" ]; then
+            echo "::error::A rebuild didn't fix $left issue(s). They need a package update in the code (check Dependabot pull requests)."
+            exit 1
+          fi
+
+      - name: Health check
+        if: env.REBUILT == 'true'
+        run: |
+          url=$(sed -n 's/^ *TRACKER_URL *= *"\([^"]*\)".*/\1/p' fly.toml)
+          url=${url:-https://${{ steps.setup.outputs.app }}.fly.dev}
+          for i in $(seq 1 20); do curl -sf "$url/api/health" && exit 0; sleep 6; done
+          echo "::error::$url/api/health did not answer after the rebuild"; exit 1

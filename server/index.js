@@ -205,6 +205,12 @@ async function initDb(path = dbLocation().path) {
 const app = express();
 app.use(cors());
 app.use(express.json());
+// Express 5 leaves req.body undefined when a request has no JSON body; handlers expect an object.
+// Form-encoded requests (Slack) are skipped so their own parser still runs.
+app.use((req, _res, next) => {
+  if (req.body === undefined && !req.is('application/x-www-form-urlencoded')) req.body = {};
+  next();
+});
 
 // While a restore or move swaps the database file, other API calls wait it out with a 503
 let dbMaintenance = false;
@@ -2922,7 +2928,7 @@ async function populateSecurityEvents() {
 }
 
 // SPA fallback - serve index.html for all non-API routes
-app.get('*', (req, res) => {
+app.get('/{*splat}', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
   res.sendFile(join(__dirname, '../client/dist/index.html'));
 });
