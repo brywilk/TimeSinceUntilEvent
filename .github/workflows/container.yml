@@ -130,9 +130,11 @@ jobs:
           fi
 
       - name: Health check
-        if: env.REBUILT == 'true'
+        if: always() && env.REBUILT == 'true'
         run: |
           url=$(sed -n 's/^ *TRACKER_URL *= *"\([^"]*\)".*/\1/p' fly.toml)
           url=${url:-https://${{ steps.setup.outputs.app }}.fly.dev}
           for i in $(seq 1 20); do curl -sf "$url/api/health" && exit 0; sleep 6; done
-          echo "::error::$url/api/health did not answer after the rebuild"; exit 1
+          echo "::error::$url/api/health did not answer after the rebuild; rolling back"
+          flyctl deploy --image "${{ steps.running.outputs.image }}"
+          exit 1

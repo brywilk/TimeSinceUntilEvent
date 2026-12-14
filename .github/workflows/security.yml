@@ -3,6 +3,7 @@ name: Security checks
 # Free checks that run on every deploy (deploy.yml calls this first), on pull requests, every day
 # and on demand (Actions → Security checks → Run workflow). A failing check blocks the deploy.
 #   build    - installs, builds the client and starts the server against an empty database
+#   image    - builds the Docker image and starts it with fly.toml's command
 #   deps     - npm audit; fails on high or critical vulnerabilities
 #   secrets  - gitleaks over the whole git history
 #   codeql   - GitHub's code analysis for JavaScript; public repositories only (free there,
@@ -59,6 +60,30 @@ jobs:
       - name: Server log
         if: always()
         run: cat server.log || true
+
+  image:
+    name: Docker image starts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -t app-under-test .
+      - name: Start it the way Fly does
+        run: |
+          # Use the process command from fly.toml when there is one, so a command the image can't run
+          # (for example npm, which isn't in the image) fails here instead of in production
+          cmd=$(sed -n 's/^ *app *= *"\([^"]*\)".*/\1/p' fly.toml | tail -1)
+          echo "Command: ${cmd:-image default}"
+          docker run -d --name app -p 3001:3001 \
+            -e JWT_SECRET=ci-only-secret-not-used-anywhere-else -e ADMIN_INITIAL_PASSWORD=ci-only-password-1234 \
+            app-under-test $cmd
+          for i in $(seq 1 40); do curl -sf http://localhost:3001/api/health && break; sleep 0.5; done
+          curl -sf http://localhost:3001/api/health
+          curl -sf http://localhost:3001/ | grep -qi '<div id="root"'
+          echo "Image starts and answers"
+      - name: Container log
+        if: always()
+        run: docker logs app || true
 
   deps:
     name: Dependency audit

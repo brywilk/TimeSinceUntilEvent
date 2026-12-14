@@ -56,6 +56,27 @@ jobs:
         if: steps.token.outputs.present == 'true'
         uses: superfly/flyctl-actions/setup-flyctl@master
 
+      - name: Note the running image
+        if: steps.token.outputs.present == 'true'
+        id: before
+        run: |
+          app=$(sed -n 's/^app *= *"\([^"]*\)".*/\1/p' fly.toml)
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "image=$(flyctl machines list -a "$app" --json | jq -r '[.[] | .config.image][0] // empty')" >> "$GITHUB_OUTPUT"
+
       - name: Deploy
         if: steps.token.outputs.present == 'true'
         run: flyctl deploy --remote-only
+
+      - name: Health check (rolls back if the new version doesn't answer)
+        if: steps.token.outputs.present == 'true'
+        run: |
+          url=$(sed -n 's/^ *TRACKER_URL *= *"\([^"]*\)".*/\1/p' fly.toml)
+          url=${url:-https://${{ steps.before.outputs.app }}.fly.dev}
+          for i in $(seq 1 20); do curl -sf "$url/api/health" && exit 0; sleep 6; done
+          echo "::error::$url/api/health did not answer after the deploy"
+          if [ -n "${{ steps.before.outputs.image }}" ]; then
+            echo "Rolling back to ${{ steps.before.outputs.image }}"
+            flyctl deploy --image "${{ steps.before.outputs.image }}"
+          fi
+          exit 1
