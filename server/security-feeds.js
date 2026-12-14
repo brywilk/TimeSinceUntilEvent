@@ -1,3 +1,5 @@
+import { EDITION } from './edition.js';
+
 export const SAMPLE_SECURITY_EVENTS = [
   {
     title: 'CVE-2024-1234: Critical RCE in Popular Framework',
@@ -61,7 +63,21 @@ export const SAMPLE_SECURITY_EVENTS = [
   }
 ];
 
+// General edition: tips about the tracker instead of made-up headlines (no links, shown without a severity)
+export const SAMPLE_GENERAL_EVENTS = [
+  { title: 'Welcome! Make this tracker yours from the ⚙ gear menu', severity: 'info', source: 'Tips' },
+  { title: 'Log an event to reset the count to 0', severity: 'info', source: 'Tips' },
+  { title: 'Click LAST EVENT to see past events', severity: 'info', source: 'Tips' },
+  { title: 'Count down to a date with Days Until', severity: 'info', source: 'Tips' },
+  { title: 'Pick a theme, header effect and background in Look & Feel', severity: 'info', source: 'Tips' },
+  { title: 'Turn on holiday mode for seasonal effects', severity: 'info', source: 'Tips' },
+  { title: 'Create shared trackers for other teams in My Trackers', severity: 'info', source: 'Tips' },
+  { title: 'Log events from Slack or with an API key', severity: 'info', source: 'Tips' },
+  { title: 'Rename this feed and its title in Ticker settings', severity: 'info', source: 'Tips' }
+];
+
 export async function fetchSecurityEvents() {
+  if (EDITION !== 'security') return [...SAMPLE_GENERAL_EVENTS].sort(() => Math.random() - 0.5).slice(0, 6);
   // Return sample events - in production would fetch from real APIs
   // Could integrate with:
   // - NVD (National Vulnerability Database)

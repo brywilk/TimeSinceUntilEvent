@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import './HeaderEffects.css';
 import { HOLIDAY_ENGINE, HOLIDAY_EFFECT_LIST, drawJoined } from './HolidayEffects';
+import { makeGround, drawGround } from './Ground';
 export { setHolidayDay, setHolidayTint } from './HolidayEffects';
 
 // Animated backdrops for the title bar. Lightning (the default) is drawn by ElectricBolts;
@@ -10,6 +11,7 @@ export { setHolidayDay, setHolidayTint } from './HolidayEffects';
 //   step(p,dt,w,h,s)  move it; return false when it's done
 //   draw(ctx,p,c,s)   paint it
 //   setup / before / after / tick   for effects that need shared state or a backdrop
+//   ground            weather that builds up along the bottom of the header (see Ground.js)
 export const HEADER_EFFECTS = [
   { id: 'lightning', label: 'Lightning', group: 'Weather', hint: 'Bolts strike the title, with the odd power surge' },
   { id: 'storm', label: 'Thunderstorm', group: 'Weather', hint: 'Driving rain with lightning' },
@@ -250,10 +252,11 @@ const ENGINE = {
     make: (w, h, first) => ({ x: rand(-40, w), y: first ? rand(0, h) : rand(-h, 0), vy: rand(520, 820), len: rand(9, 18) }),
     step: (p, dt, w, h, s) => {
       p.y += p.vy * dt; p.x += p.vy * 0.12 * dt;
-      if (p.y > h) { if (Math.random() < 0.35) s.splashes.push({ x: p.x, life: 1 }); return false; }
+      if (p.y > (s.ground ? s.ground.top(p.x) : h)) { if (Math.random() < 0.35) { s.splashes.push({ x: p.x, life: 1 }); s.ground?.land(p.x, 0.12); } return false; }
       return true;
     },
     setup: () => ({ splashes: [] }),
+    ground: { kind: 'water' },          // puddles
     draw: (ctx, p, c) => {
       ctx.strokeStyle = c.text; ctx.globalAlpha = 0.45; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.len * 0.12, p.y - p.len); ctx.stroke();
@@ -264,13 +267,14 @@ const ENGINE = {
       s.splashes = s.splashes.filter(sp => {
         sp.life -= dt * 3;
         ctx.globalAlpha = Math.max(0, sp.life) * 0.5;
-        ctx.beginPath(); ctx.ellipse(sp.x, h - 2, (1 - sp.life) * 7, (1 - sp.life) * 2, 0, Math.PI, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(sp.x, (s.ground ? s.ground.top(sp.x) : h) - 2, (1 - sp.life) * 7, (1 - sp.life) * 2, 0, Math.PI, TAU); ctx.stroke();
         return sp.life > 0;
       });
       ctx.globalAlpha = 1;
     }
   },
   snow: {
+    ground: { kind: 'snow', land: true },   // flakes pile up in mounds
     count: (w) => w / 9,
     make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : rand(-20, -4), r: rand(0.8, 3.2), vy: rand(14, 40), phase: rand(0, TAU) }),
     step: (p, dt, w, h, s, t) => {
@@ -888,6 +892,7 @@ const DISASTERS = {
     }
   },
   sandstorm: {
+    ground: { kind: 'sand', feed: 80 },     // dunes build up
     count: (w) => w / 3,
     make: (w, h, first) => ({ x: first ? rand(0, w) : rand(-60, -5), y: rand(0, h), vx: rand(280, 650), len: rand(4, 18), color: pick(['#d8b878', '#c49a5a', '#e8d2a0', '#a77b46']) }),
     step: (p, dt, w, h, s, t) => { p.x += p.vx * dt; p.y += Math.sin(t * 3 + p.x * 0.01) * 20 * dt; return p.x < w + 20; },
@@ -906,17 +911,20 @@ const DISASTERS = {
     }
   },
   hail: {
+    ground: { kind: 'ice' },               // shattered hail heaps up
     setup: () => ({ shards: [] }),
     count: (w) => w / 14,
     make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(-h, h) : rand(-40, -5), vy: rand(380, 620), vx: rand(-20, 20), r: rand(1.4, 3.6), bounces: 0 }),
     step: (p, dt, w, h, s) => {
       p.vy += 300 * dt; p.y += p.vy * dt; p.x += p.vx * dt;
-      if (p.y > h - p.r) {
+      const floor = s.ground ? s.ground.top(p.x) : h;
+      if (p.y > floor - p.r) {
         if (p.bounces++ >= 1) {
-          for (let i = 0; i < 3; i++) s.shards.push({ x: p.x, y: h - 2, vx: rand(-60, 60), vy: -rand(30, 90), life: 1 });
+          s.ground?.land(p.x, 0.35);
+          for (let i = 0; i < 3; i++) s.shards.push({ x: p.x, y: floor - 2, vx: rand(-60, 60), vy: -rand(30, 90), life: 1 });
           return false;
         }
-        p.y = h - p.r; p.vy = -p.vy * 0.32; p.vx = rand(-70, 70);
+        p.y = floor - p.r; p.vy = -p.vy * 0.32; p.vx = rand(-70, 70);
       }
       return true;
     },
@@ -937,6 +945,7 @@ const DISASTERS = {
     }
   },
   blizzard: {
+    ground: { kind: 'drift', feed: 80 },    // drifts, deeper downwind
     count: (w) => w / 3,
     make: (w, h, first) => ({ x: first ? rand(0, w) : rand(-80, -5), y: rand(-10, h), vx: rand(180, 380), vy: rand(30, 90), r: rand(0.8, 2.6) }),
     step: (p, dt, w, h, s, t) => { p.x += p.vx * dt * (1 + Math.sin(t * 0.8) * 0.3); p.y += p.vy * dt; return p.x < w + 10 && p.y < h + 10; },
@@ -1183,6 +1192,7 @@ function themeColors(el) {
 
 export default function HeaderEffect({ effect, level = 'normal', className = '' }) {
   const ref = useRef(null);
+  const inHeader = !className.includes('page-effect'); // build-up only in the header, not page backgrounds
 
   useEffect(() => {
     const def = ENGINE[effect];
@@ -1204,6 +1214,7 @@ export default function HeaderEffect({ effect, level = 'normal', className = '' 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       state = def.setup ? def.setup(w, h) : {};
       state.c = colors;
+      state.ground = def.ground && inHeader ? makeGround(def.ground, w, h) : null;
       const n = def.count ? Math.round(def.count(w, h) * mult) : 0;
       parts = def.make ? Array.from({ length: n }, () => def.make(w, h, true, state)) : [];
     };
@@ -1224,10 +1235,15 @@ export default function HeaderEffect({ effect, level = 'normal', className = '' 
       def.before?.(ctx, w, h, t, colors, state, dt);
       if (def.make) {
         const target = Math.round(def.count(w, h) * mult);
-        parts = parts.filter(p => def.step(p, dt, w, h, state, t));
+        const g = state.ground;
+        parts = parts.filter(p => {
+          if (g?.landOnContact && p.y >= g.top(p.x)) { g.land(p.x, (p.r || 1.5) * 1.5 * (def.ground.per || 1)); return false; }
+          return def.step(p, dt, w, h, state, t);
+        });
         while (parts.length < target) parts.push(def.make(w, h, false, state));
         for (const p of parts) def.draw(ctx, p, colors, state, t, w, h);
       }
+      if (state.ground) { state.ground.step(dt); drawGround(ctx, state.ground, colors); }
       def.after?.(ctx, w, h, t, colors, state, dt);
       if (HOLIDAY_ENGINE[effect]) drawJoined(ctx, w, h, t, effect);
     };

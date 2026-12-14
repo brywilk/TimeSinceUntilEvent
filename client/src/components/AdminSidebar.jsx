@@ -15,10 +15,12 @@ import AllTrackersPanel from './AllTrackersPanel';
 import EffectPicker from './EffectPicker';
 import StartDatePanel from './StartDatePanel';
 import CountModePanel from './CountModePanel';
+import RolloverPanel from './RolloverPanel';
 import HolidaysPanel from './HolidaysPanel';
 import { HEADER_EFFECTS, BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
 import { DEFAULT_TICKER_TITLE, MAX_TICKER_TITLE } from './SecurityTicker';
+import { siteDefault } from '../siteConfig';
 
 const TIMEZONES = [
   'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
@@ -95,7 +97,7 @@ export default function AdminSidebar({
   useEffect(() => {
     axios.get('/api/global-settings').then(res => {
       setTickerSpeed(res.data.ticker_speed || 100);
-      setTickerTitle(res.data.ticker_title || DEFAULT_TICKER_TITLE);
+      setTickerTitle(res.data.ticker_title || siteDefault('ticker_title', DEFAULT_TICKER_TITLE));
     }).catch(() => {});
     axios.get('/api/global-counter').then(res => setGlobalCounterId(res.data.id)).catch(() => {});
   }, []);
@@ -237,7 +239,7 @@ export default function AdminSidebar({
     {
       key: 'count', icon: '🔢', label: 'Count & Reset', group: 'Tracker', show: canEdit || canReset,
       desc: 'Days since or days until, the start date, and logging incidents',
-      keywords: 'days until countdown since start date reset log incident midnight clear target',
+      keywords: 'days until countdown since start date reset log incident midnight clear target rollover time changes ticks over 6 am',
       summary: countdown ? `Days until · ${shortDate(countdown.target_date)}` : 'Days since the last incident',
       render: () => (
         <>
@@ -245,6 +247,12 @@ export default function AdminSidebar({
             <div className="card-block">
               <h4 className="block-title">How it counts</h4>
               <CountModePanel counterId="global" current={countdown} fallbackLabel={incidentType} onSaved={onSettingsSave} flash={flash} fail={fail} />
+            </div>
+          )}
+          {canEdit && (
+            <div className="card-block">
+              <h4 className="block-title">When the number changes</h4>
+              <RolloverPanel flash={flash} fail={fail} />
             </div>
           )}
           {canReset && (countdown ? (
@@ -390,13 +398,13 @@ export default function AdminSidebar({
       key: 'ticker', icon: '📡', label: 'Ticker', group: 'Look & Feel', show: canEdit,
       desc: 'The scrolling feed at the bottom',
       keywords: 'ticker scrolling feed speed name',
-      summary: `${tickerTitle || DEFAULT_TICKER_TITLE} · ${tickerSpeed}%`,
+      summary: `${tickerTitle || siteDefault('ticker_title', DEFAULT_TICKER_TITLE)} · ${tickerSpeed}%`,
       render: () => (
         <>
           <div className="settings-group">
             <label>Name</label>
-            <input type="text" value={tickerTitle} maxLength={MAX_TICKER_TITLE} placeholder={DEFAULT_TICKER_TITLE} onChange={(e) => setTickerTitle(e.target.value)} disabled={loading} />
-            <div className="api-hint">Shown above the scrolling feed. Leave blank for "{DEFAULT_TICKER_TITLE}".</div>
+            <input type="text" value={tickerTitle} maxLength={MAX_TICKER_TITLE} placeholder={siteDefault('ticker_title', DEFAULT_TICKER_TITLE)} onChange={(e) => setTickerTitle(e.target.value)} disabled={loading} />
+            <div className="api-hint">Shown above the scrolling feed. Leave blank for "{siteDefault('ticker_title', DEFAULT_TICKER_TITLE)}".</div>
           </div>
           <div className="settings-group">
             <label>Speed: {tickerSpeed}%</label>

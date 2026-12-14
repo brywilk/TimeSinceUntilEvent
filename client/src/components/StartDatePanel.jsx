@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { useRollover, formatRollover } from '../rollover';
 
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Pick when the current streak started; the server works out the count with the usual 6:00 AM rule
+// Pick when the current streak started; the server works out the count with the site's rollover time
 export default function StartDatePanel({ counterId, name, onDone, flash, fail }) {
   const [date, setDate] = useState('');
-  const [time, setTime] = useState('06:00');
+  const rollover = useRollover();
+  const [time, setTime] = useState(rollover);
+  useEffect(() => setTime(rollover), [rollover]);
   const [preview, setPreview] = useState(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +46,7 @@ export default function StartDatePanel({ counterId, name, onDone, flash, fail })
 
   return (
     <div className="start-date-panel">
-      <p className="api-hint">When did the current streak start? The count is worked out from then, ticking over at 6:00 AM each day, and the record updates when this streak ends.</p>
+      <p className="api-hint">When did the current streak start? The count is worked out from then, ticking over at {formatRollover(rollover)} each day, and the record updates when this streak ends.</p>
       <div className="start-date-row">
         <input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} disabled={busy} aria-label="Start date" />
         <input type="time" value={time} onChange={e => setTime(e.target.value)} disabled={busy} aria-label="Start time" />

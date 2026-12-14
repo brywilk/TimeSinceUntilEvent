@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { useRollover, formatRollover } from '../rollover';
 
 const todayYmd = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-// Days left as the tracker counts them: the target day arrives at 6:00 AM
-export function daysUntil(ymd, now = new Date()) {
+// Days left as the tracker counts them: the target day arrives at the rollover time (HH:MM)
+export function daysUntil(ymd, now = new Date(), rollover = '06:00') {
   const [y, m, d] = ymd.split('-').map(Number);
-  const target = new Date(y, m - 1, d, 6, 0, 0);
+  const [rh, rm] = rollover.split(':').map(Number);
+  const target = new Date(y, m - 1, d, rh, rm, 0);
   if (now >= target) return 0;
   const start = new Date(now);
-  if (start.getHours() < 6) start.setDate(start.getDate() - 1);
-  start.setHours(6, 0, 0, 0);
+  start.setHours(rh, rm, 0, 0);
+  if (now < start) start.setDate(start.getDate() - 1);
   return Math.round((target - start) / 86400000);
 }
 const prettyDate = (ymd) => new Date(`${ymd}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
 // Count up from the last incident, or down to a date. counterId is 'global' or a tracker id.
 export default function CountModePanel({ counterId, current, fallbackLabel, onSaved, flash, fail }) {
+  const rollover = useRollover();
   const savedMode = current?.count_mode === 'until' ? 'until' : 'since';
   const [mode, setMode] = useState(savedMode);
   const [date, setDate] = useState(current?.target_date || '');
@@ -31,7 +34,7 @@ export default function CountModePanel({ counterId, current, fallbackLabel, onSa
   }, [savedMode, current?.target_date, current?.target_label]);
 
   const changed = mode !== savedMode || (mode === 'until' && (date !== (current?.target_date || '') || label !== (current?.target_label || '')));
-  const days = mode === 'until' && date ? daysUntil(date) : null;
+  const days = mode === 'until' && date ? daysUntil(date, new Date(), rollover) : null;
   const what = label.trim() || fallbackLabel || 'the date';
 
   const save = async () => {
@@ -61,7 +64,7 @@ export default function CountModePanel({ counterId, current, fallbackLabel, onSa
       <p className="api-hint">
         {mode === 'since'
           ? 'Counts up from the last logged incident. Logging one resets it to 0.'
-          : 'Counts down to a date, like an audit, a launch or a holiday. The day ticks over at 6:00 AM.'}
+          : `Counts down to a date, like an audit, a launch or a holiday. The day ticks over at ${formatRollover(rollover)}.`}
       </p>
       {mode === 'until' && (
         <>

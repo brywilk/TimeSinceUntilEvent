@@ -7,8 +7,8 @@ tools, Slack or an AI assistant.
 
 ## ⚡ TL;DR
 
-- **What it is:** a big "N days since the last incident" counter that ticks over every day at 6:00 AM and
-  resets when something happens. One main tracker, plus shared trackers for teams.
+- **What it is:** a big "N days since the last incident" counter that ticks over every day (6:00 AM unless you
+  change it) and resets when something happens. One main tracker, plus shared trackers for teams.
 - **Run it locally:** `npm install && npm install --prefix client && npm run dev`, then open
   `http://localhost:5173` and sign in as `admin` with the one-time password printed in the terminal.
 - **Put it online:** any host that runs Docker or Node 22, with one secret (`JWT_SECRET`) and a folder that
@@ -26,9 +26,11 @@ tools, Slack or an AI assistant.
 ### Counting
 
 - **Days Since** (default): the count goes up every day at **6:00 AM** in your time zone, with a
-  longest-streak record and a progress bar toward beating it
+  longest-streak record and a progress bar toward beating it. **Change the time** in gear → Count &
+  Reset → *When the number changes* (any time of day, for every tracker); changing it never adds or skips a
+  day: if today's count-up already happened, the next one is tomorrow at the new time
 - **Days Until**: any tracker can count down to a date instead (an audit, a launch, a holiday), with a
-  label such as "SOC 2 Audit", a progress bar and the same 6:00 AM rollover. On the day it celebrates;
+  label such as "SOC 2 Audit", a progress bar and the same daily rollover. On the day it celebrates;
   afterwards it shows how long ago the date was. Switch back to Days Since at any time
 - **Start date**: say when the current streak began and the count is worked out from it; the record updates
   when that streak ends
@@ -64,6 +66,9 @@ tools, Slack or an AI assistant.
   [Holiday rules](#-holiday-rules)
 - **Header effects** (55), animated behind the title:
   - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
+  - Weather builds up along the bottom of the header: snow (and Christmas snow) settles in mounds,
+    a blizzard drifts deeper downwind, hail heaps up, a sandstorm builds dunes and rain leaves
+    puddles. It stays low, and page backgrounds don't do it
   - Natural disasters: Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard
   - Spooky: Blood Drip, Toxic Slime, Haunted Night
   - Gaming: 8-Bit Loot, Synthwave Grid, Warp Speed
@@ -99,7 +104,7 @@ tools, Slack or an AI assistant.
 - **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command**
   (`/incident`) and an **MCP server** for AI assistants, each with its own list of who may reset. All three
   report a countdown when a tracker is counting down
-- **SANS ISC threat level** (Infocon) shown on the counter
+- **SANS ISC threat level** (Infocon) shown on the counter (with `TRACKER_EDITION=security`)
 - A **security-events ticker** with its own name, speed and feed list
 
 ### Admin and security
@@ -322,7 +327,8 @@ HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
 | `SOURCE_URL` | | `https://` link to your copy of the source code, shown in the footer to signed-in admins only (default: none) |
 | `LOGIN_COUNTRIES` | | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed. Not set = anywhere. |
 | `TRACKER_URL` | | Your custom domain, used by the wake-up workflow (default `https://<app>.fly.dev`) |
-| `TRACKER_TIMEZONE` | | IANA time zone the days tick over in at 6:00 AM, and that sets weekdays vs. weekends for uptime (default `America/New_York`) |
+| `TRACKER_EDITION` | | Starting wording for a new install. Unset (default): general wording ("Event Tracker", "Days Since & Days Until", "Event", a **Latest Updates** feed of tips). `security`: cybersecurity wording ("Incident Tracker", "Major Cyber Security Event", a **Security Events Feed** of sample headlines, and the SANS ISC threat level). Everything can be renamed in the gear menu; a site that has saved its own wording keeps it |
+| `TRACKER_TIMEZONE` | | IANA time zone the days tick over in (at the rollover time, 6:00 AM by default), and that sets weekdays vs. weekends for uptime (default `America/New_York`) |
 | `DATABASE_PATH` | | Database file. Set = fixed (can't be changed in the app). Not set = `./data/incidents.db`, or whatever an admin picks in 🗄️ Database. |
 | `BACKUP_DIR` | | Where backups are saved (default: a `backups` folder next to the database) |
 | `BACKUP_EVERY_HOURS` | | Hours between automatic backups (default `24`; `0` turns them off) |
@@ -354,9 +360,10 @@ See **[docs/DEPLOY.md](docs/DEPLOY.md)** for a step-by-step first deploy. In sho
   separate wake-up call needed. After a deploy, or if Fly loses the snapshot, the first request does a
   normal cold start instead (a few seconds).
 - `.github/workflows/wake.yml` pings the site Monday at 12:00 AM, weekdays at 5:50 AM, and daily at
-  6:02 AM. Its times are written for the default time zone; shift them if you change `TRACKER_TIMEZONE`.
+  6:02 AM. Its times are written for the default time zone and rollover; shift them if you change
+`TRACKER_TIMEZONE` or the rollover time (a sleeping machine still catches up as soon as someone visits).
 
-Day counts never depend on the machine being awake: every count catches up on the 6:00 AM boundaries it
+Day counts never depend on the machine being awake: every count catches up on the daily rollovers it
 missed the next time it is read.
 
 
@@ -511,7 +518,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
 | `DELETE` | `/api/counter/:id/history/:entryId` | | Same as reset; undoes the **latest** reset only and restores the count |
 | `POST` | `/api/counter/:id/streak/clear` | | Main tracker: admin. Others: owner or admin |
-| `POST` | `/api/counter/:id/start-date` | `{date: "YYYY-MM-DD", time?: "HH:MM", preview?: true}`; time defaults to 06:00 in the tracker time zone. Sets the count to the 6:00 AM rollovers since then; can't be in the future or before the last logged incident. `preview` only returns `{days, record, new_record}`. Use `global` as the id for the main tracker | Main tracker: reset permission. Others: owner, manager or admin |
+| `POST` | `/api/counter/:id/start-date` | `{date: "YYYY-MM-DD", time?: "HH:MM", preview?: true}`; time defaults to the rollover time in the tracker time zone. Sets the count to the daily rollovers since then; can't be in the future or before the last logged incident. `preview` only returns `{days, record, new_record}`. Use `global` as the id for the main tracker | Main tracker: reset permission. Others: owner, manager or admin |
 | `POST` | `/api/counter/:id/increment` | | Admin; adds one day |
 
 ### People on a tracker
@@ -540,6 +547,8 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
 | `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `GET` | `/api/rollover` | When the day count goes up each day: `{time: "HH:MM", timezone}` | Anyone |
+| `PUT` | `/api/rollover` | `{time: "HH:MM"}` (24-hour) changes it for every tracker. Never adds or skips a day: if today's count-up already happened it next happens tomorrow at the new time | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)

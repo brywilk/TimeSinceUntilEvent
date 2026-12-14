@@ -513,6 +513,7 @@ export const HOLIDAY_ENGINE = {
   },
 
   lights: {
+    ground: { kind: 'snow', land: true, per: 4 },   // the falling snow piles up (fewer, slower flakes)
     count: (w) => w / 22,
     make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(0, h) : -4, vy: rand(12, 30), r: rand(0.8, 2.2), ph: rand(0, TAU) }),
     step: (p, dt, w, h, s, t) => { p.y += p.vy * dt; p.x += Math.sin(t + p.ph) * 8 * dt; return p.y < h + 4; },

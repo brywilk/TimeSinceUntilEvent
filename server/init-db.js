@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { realpathSync, mkdirSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { dirname } from 'path';
+import { WORDING } from './edition.js';
 
 // [name, category, primary, secondary, background, accent, text, danger]
 // University themes use official school colors only (no marks or logos)
@@ -127,13 +128,7 @@ const THEMES = [
   ['Kwanzaa', 'Holiday', '#E53935', '#2E7D32', '#0A0A0A', '#FFC107', '#FFFFFF', '#FF7043']
 ];
 
-export const DEFAULT_FEEDS = [
-  'NVD - National Vulnerability Database',
-  'SecurityFeed.io',
-  'Microsoft Security Updates',
-  'DarkWeb Intelligence',
-  'GitHub Security Advisories'
-];
+export const DEFAULT_FEEDS = WORDING.feeds;
 
 export async function ensureSchema(db) {
   await db.exec(`
@@ -150,7 +145,7 @@ export async function ensureSchema(db) {
       user_id INTEGER,
       name TEXT NOT NULL,
       description TEXT,
-      subtitle TEXT DEFAULT 'Cyber Security Events',
+      subtitle TEXT DEFAULT '${WORDING.tracker_subtitle}',
       days_since INTEGER DEFAULT 0,
       is_global BOOLEAN DEFAULT 0,
       last_reset_time TEXT,
@@ -205,9 +200,9 @@ export async function ensureSchema(db) {
     CREATE TABLE IF NOT EXISTS global_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       active_theme TEXT DEFAULT 'Matrix',
-      tracker_name TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️',
-      tracker_subtitle TEXT DEFAULT 'Cyber Security Events',
-      incident_type TEXT DEFAULT 'Major Cyber Security Event',
+      tracker_name TEXT DEFAULT '${WORDING.tracker_name}',
+      tracker_subtitle TEXT DEFAULT '${WORDING.tracker_subtitle}',
+      incident_type TEXT DEFAULT '${WORDING.incident_type}',
       incident_font_size INTEGER DEFAULT 2,
       ticker_speed INTEGER DEFAULT 100,
       timezone TEXT DEFAULT 'America/New_York',
@@ -307,7 +302,7 @@ export async function ensureSchema(db) {
   if (!settings) {
     await db.run(
       'INSERT INTO global_settings (id, active_theme, tracker_name, tracker_subtitle, incident_type, ticker_speed, timezone) VALUES (1, ?, ?, ?, ?, ?, ?)',
-      [DEFAULT_THEME, '⚠️ INCIDENT TRACKER ⚠️', 'Cyber Security Events', 'Major Cyber Security Event', 100, process.env.TRACKER_TIMEZONE || 'America/New_York']
+      [DEFAULT_THEME, WORDING.tracker_name, WORDING.tracker_subtitle, WORDING.incident_type, 100, process.env.TRACKER_TIMEZONE || 'America/New_York']
     );
   }
 
@@ -337,7 +332,7 @@ export async function ensureSchema(db) {
     await db.run(
       `INSERT INTO counters (name, description, is_global, days_since)
        VALUES (?, ?, 1, 0)`,
-      ['🚨 GLOBAL INCIDENT COUNTER', 'Organization-wide security incident tracker']
+      WORDING.main_counter
     );
     globalCounter = await db.get('SELECT * FROM counters WHERE is_global = 1');
     console.log('✓ Created global counter');

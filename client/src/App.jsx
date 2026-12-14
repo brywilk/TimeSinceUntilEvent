@@ -4,7 +4,7 @@ import './App.css';
 import GlobalCounter from './components/GlobalCounter';
 import AuthPanel from './components/AuthPanel';
 import SecurityTicker, { DEFAULT_TICKER_TITLE } from './components/SecurityTicker';
-import { setSiteConfig } from './siteConfig';
+import { setSiteConfig, siteDefault } from './siteConfig';
 import { readableTheme } from './contrast';
 import ResetReasonDialog from './components/ResetReasonDialog';
 import AdminSidebar from './components/AdminSidebar';
@@ -14,8 +14,6 @@ import ElectricBolts from './components/ElectricBolts';
 import { TitleText, resolveTitleStyle, effectIcons, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './components/TitleStyles';
 import HeaderEffect, { resolveEffect, resolveBackground, setHolidayDay, setHolidayTint, DEFAULT_HEADER_EFFECT, DEFAULT_BACKGROUND } from './components/HeaderEffects';
 
-const DEFAULT_TITLE = '⚠️ INCIDENT TRACKER ⚠️';
-const DEFAULT_SUBTITLE = 'Cyber Security Events';
 // Pull a leading/trailing emoji (like ⚠️) off the title so it can sit beside the text instead of wrapping
 const EMOJI = '(\\p{Extended_Pictographic}\\uFE0F?)';
 const splitTitle = (title) => {
@@ -48,14 +46,15 @@ function App() {
     setPanelOpenState(open);
     if (isDesktop()) localStorage.setItem('panelOpen', String(open));
   };
-  const [trackerName, setTrackerName] = useState(DEFAULT_TITLE);
-  const [trackerSubtitle, setTrackerSubtitle] = useState(DEFAULT_SUBTITLE);
-  const [incidentType, setIncidentType] = useState('Major Cyber Security Event');
+  // Blank until the settings load, so a site never flashes another install's wording
+  const [trackerName, setTrackerName] = useState('');
+  const [trackerSubtitle, setTrackerSubtitle] = useState('');
+  const [incidentType, setIncidentType] = useState('');
   const [incidentFontSize, setIncidentFontSize] = useState(2);
   const [timezone, setTimezone] = useState('America/New_York');
   const [backgroundPulseEnabled, setBackgroundPulseEnabled] = useState(true);
   const [links, setLinks] = useState([]);
-  const [tickerTitle, setTickerTitle] = useState(DEFAULT_TICKER_TITLE);
+  const [tickerTitle, setTickerTitle] = useState('');
   const [headerEffect, setHeaderEffect] = useState(DEFAULT_HEADER_EFFECT);
   const [headerLevel, setHeaderLevel] = useState('normal');
   const [background, setBackground] = useState(DEFAULT_BACKGROUND);
@@ -127,14 +126,15 @@ function App() {
   const loadSettings = async () => {
     try {
       const { data } = await axios.get('/api/global-settings');
-      setTrackerName(data.tracker_name || DEFAULT_TITLE);
-      setTrackerSubtitle(data.tracker_subtitle || DEFAULT_SUBTITLE);
-      setIncidentType(data.incident_type || 'Major Cyber Security Event');
+      setSiteConfig(data);
+      setTrackerName(data.tracker_name || siteDefault('tracker_name'));
+      setTrackerSubtitle(data.tracker_subtitle || siteDefault('tracker_subtitle'));
+      setIncidentType(data.incident_type || siteDefault('incident_type'));
       setIncidentFontSize(data.incident_font_size || 2);
       setTimezone(data.timezone || 'America/New_York');
       setBackgroundPulseEnabled(!!data.background_pulse_enabled);
       setLinks(Array.isArray(data.links) ? data.links : []);
-      setTickerTitle(data.ticker_title || DEFAULT_TICKER_TITLE);
+      setTickerTitle(data.ticker_title || siteDefault('ticker_title', DEFAULT_TICKER_TITLE));
       setHeaderEffect(data.header_effect || DEFAULT_HEADER_EFFECT);
       setHeaderLevel(data.header_effect_level || 'normal');
       setBackground(data.background_effect || DEFAULT_BACKGROUND);
@@ -208,8 +208,9 @@ function App() {
   };
 
   useEffect(() => {
-    document.title = PUBLIC_SLUG && publicTracker ? `${publicTracker.name} · Incident Tracker` : 'Incident Tracker';
-  }, [publicTracker]);
+    const site = siteDefault('page_title', 'Tracker');
+    document.title = PUBLIC_SLUG && publicTracker ? `${publicTracker.name} · ${site}` : site;
+  }, [publicTracker, settingsLoaded]);
 
   useEffect(() => {
     const theme = readableTheme(view.theme); // text colors nudged until they're easy to read

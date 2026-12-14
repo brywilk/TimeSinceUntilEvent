@@ -5,7 +5,7 @@ import './SecurityTicker.css';
 const RESUME_AFTER_MS = 2500;   // auto-scroll resumes this long after the user stops interacting
 const NUDGE_PX = 320;
 
-export const DEFAULT_TICKER_TITLE = 'SECURITY EVENTS FEED';
+export const DEFAULT_TICKER_TITLE = 'LATEST UPDATES'; // the install's own default comes from siteDefault('ticker_title')
 export const MAX_TICKER_TITLE = 40;
 
 export default function SecurityTicker({ title = DEFAULT_TICKER_TITLE }) {
@@ -118,9 +118,15 @@ export default function SecurityTicker({ title = DEFAULT_TICKER_TITLE }) {
   };
 
   const renderEvents = (prefix) => events.map((event, idx) => (
+    event.severity === 'info' || !event.url ? (
+      // Tips and other plain items: no alarm icon or severity, and no link
+      <span key={`${prefix}-${idx}`} className={`ticker-event severity-${event.severity || 'info'}`} title={event.title}>
+        📌 {event.title}{event.source ? ` · ${event.source}` : ''} |{' '}
+      </span>
+    ) : (
     <a
       key={`${prefix}-${idx}`}
-      href={event.url || '#'}
+      href={event.url}
       target="_blank"
       rel="noopener noreferrer"
       className={`ticker-event severity-${event.severity}`}
@@ -129,13 +135,14 @@ export default function SecurityTicker({ title = DEFAULT_TICKER_TITLE }) {
     >
       🚨 {event.title} [{event.severity?.toUpperCase() || 'INFO'}] from {event.source} |{' '}
     </a>
+    )
   ));
 
   return (
     <div className="security-ticker">
       <div className="ticker-label">
         <button className="ticker-nudge" onClick={() => nudge(-1)} aria-label="Scroll feed left">◄</button>
-        <span className="ticker-title">{title || DEFAULT_TICKER_TITLE}</span>
+        <span className="ticker-title">{title}</span>
         <button className="ticker-nudge" onClick={() => nudge(1)} aria-label="Scroll feed right">►</button>
       </div>
       <div

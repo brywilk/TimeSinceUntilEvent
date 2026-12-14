@@ -48,7 +48,8 @@ primary_region = "your-region"  # a Fly region code near you: flyctl platform re
   # FOOTER_TEXT = "Powered by Example Security Team"   # shown to admins only
   # SOURCE_URL = "https://github.com/your-org/your-repo"  # admin-only link to your copy of the code
   # LOGIN_COUNTRIES = "US"            # ISO country codes allowed to sign in; unset = anywhere
-  # TRACKER_TIMEZONE = "America/Chicago"  # days tick over at 6:00 AM here (default America/New_York)
+  # TRACKER_TIMEZONE = "America/Chicago"  # the day count goes up here (default America/New_York)
+  # TRACKER_EDITION = "security"      # cybersecurity wording and sample headlines for a new install (default: general)
   # DATABASE_PATH = "/app/data/incidents.db"  # leave unset to choose it from the Database screen
   # TRACKER_URL = "https://tracker.example.com"   # your custom domain, used by the wake-up workflow
 

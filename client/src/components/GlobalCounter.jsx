@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import './GlobalCounter.css';
+import { useRollover, formatRollover } from '../rollover';
+import { siteDefault, getEdition } from '../siteConfig';
 
 const TIMEZONE_ABBREV = {
   'America/New_York': 'EST',
@@ -121,23 +123,24 @@ export default function GlobalCounter({
         {/* Click the last incident to see it and the ones before it */}
         {lastReset && onOpenHistory ? (
           <button type="button" className="stat-tile stat-tile-link" onClick={onOpenHistory} title="See this incident and past ones">
-            <span className="stat-label">LAST INCIDENT <span className="stat-more" aria-hidden="true">HISTORY ›</span></span>
+            <span className="stat-label">{siteDefault('last_label', 'LAST INCIDENT')} <span className="stat-more" aria-hidden="true">HISTORY ›</span></span>
             <span className="stat-value">{lastReset}</span>
           </button>
         ) : (
           <div className="stat-tile">
-            <span className="stat-label">LAST INCIDENT</span>
+            <span className="stat-label">{siteDefault('last_label', 'LAST INCIDENT')}</span>
             <span className="stat-value">{lastReset || 'NEVER'}</span>
           </div>
         )}
-        <ThreatTile level={threatLevel} />
+        {getEdition() === 'security' && <ThreatTile level={threatLevel} />}
       </div>
     </div>
   );
 }
 
-// Counting down to a date: the number of days left (the target day arrives at 6:00 AM)
+// Counting down to a date: the number of days left (the target day arrives at the rollover time)
 function Countdown({ counter, label, incidentFontSize, threatLevel }) {
+  const rollover = useRollover();
   const { days_until: until = 0, days_past: past = 0, target_status: status, countdown_total: total } = counter;
   const target = new Date(`${counter.target_date}T12:00:00`);
   const longDate = target.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
@@ -152,7 +155,7 @@ function Countdown({ counter, label, incidentFontSize, threatLevel }) {
         <span className="record-icon">{status === 'today' ? '🎉' : status === 'passed' ? '🏁' : '🎯'}</span>
         <span className="record-label">COUNTDOWN</span>
         <span className="record-value">{longDate}</span>
-        <span className="record-note">{status === 'ahead' ? 'rolls over at 6:00 AM' : status === 'today' ? 'it\'s here' : 'date reached'}</span>
+        <span className="record-note">{status === 'ahead' ? `rolls over at ${formatRollover(rollover)}` : status === 'today' ? 'it\'s here' : 'date reached'}</span>
       </div>
 
       <div className="counter-display">
@@ -179,7 +182,7 @@ function Countdown({ counter, label, incidentFontSize, threatLevel }) {
           <span className="stat-label">TARGET DATE</span>
           <span className="stat-value">{longDate}</span>
         </div>
-        <ThreatTile level={threatLevel} />
+        {getEdition() === 'security' && <ThreatTile level={threatLevel} />}
       </div>
     </div>
   );

@@ -14,12 +14,13 @@ import {
   isBackupName, newBackupName, listBackups, pruneAutoBackups, isSqliteFile, checkDbPath, DEFAULT_DB_PATH
 } from './database.js';
 import { fetchSecurityEvents } from './security-feeds.js';
+import { WORDING, wordingForClient } from './edition.js';
 import { ensureSchema, DEFAULT_THEME } from './init-db.js';
 import { HOLIDAY_IDS, MAX_HOLIDAY_SPREAD, currentHoliday, holidayCalendar, parseHolidaySet, parseHolidayDates } from './holidays.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
-// Days tick over at 6:00 AM in this time zone, and weekday/weekend uptime follows it too
+// Days tick over at the rollover time (6:00 AM unless changed in Count & Reset) in this time zone
 const TRACKER_TZ = process.env.TRACKER_TIMEZONE || 'America/New_York';
 process.env.TZ = TRACKER_TZ;
 
@@ -86,11 +87,11 @@ async function initDb(path = dbLocation().path) {
     { table: 'counters', column: 'holiday_blend', definition: 'INTEGER DEFAULT 50' },
     { table: 'global_settings', column: 'holiday_set', definition: 'TEXT' },
     { table: 'global_settings', column: 'holiday_dates', definition: 'TEXT' },
-    { table: 'global_settings', column: 'tracker_name', definition: "TEXT DEFAULT '⚠️ INCIDENT TRACKER ⚠️'" },
-    { table: 'global_settings', column: 'tracker_subtitle', definition: "TEXT DEFAULT 'Cyber Security Events'" },
-    { table: 'global_settings', column: 'incident_type', definition: "TEXT DEFAULT 'Major Cyber Security Event'" },
+    { table: 'global_settings', column: 'tracker_name', definition: `TEXT DEFAULT '${WORDING.tracker_name}'` },
+    { table: 'global_settings', column: 'tracker_subtitle', definition: `TEXT DEFAULT '${WORDING.tracker_subtitle}'` },
+    { table: 'global_settings', column: 'incident_type', definition: `TEXT DEFAULT '${WORDING.incident_type}'` },
     { table: 'global_settings', column: 'ticker_speed', definition: 'INTEGER DEFAULT 100' },
-    { table: 'global_settings', column: 'ticker_title', definition: "TEXT DEFAULT 'SECURITY EVENTS FEED'" },
+    { table: 'global_settings', column: 'ticker_title', definition: `TEXT DEFAULT '${WORDING.ticker_title}'` },
     { table: 'global_settings', column: 'timezone', definition: 'TEXT DEFAULT "America/New_York"' },
     { table: 'global_settings', column: 'quick_links', definition: 'TEXT' },
     { table: 'global_settings', column: 'isc_level', definition: 'TEXT' },
@@ -110,6 +111,7 @@ async function initDb(path = dbLocation().path) {
     { table: 'global_settings', column: 'status_page_3_label', definition: 'TEXT DEFAULT "STATUS PAGE 3"' },
     { table: 'global_settings', column: 'background_pulse_enabled', definition: 'BOOLEAN DEFAULT 1' },
     { table: 'global_settings', column: 'incident_font_size', definition: 'INTEGER DEFAULT 2' },
+    { table: 'global_settings', column: 'rollover_time', definition: 'TEXT DEFAULT "06:00"' },
   ];
 
   // Ensure action_log table exists
@@ -166,7 +168,7 @@ async function initDb(path = dbLocation().path) {
     const resets = await db.all('SELECT reset_at FROM reset_history WHERE counter_id = ? ORDER BY reset_at', [c.id]);
     let best = 0, bestEnded = null, prev = c.created_at;
     for (const r of resets) {
-      const len = prev ? sixAmBoundariesBetween(fromSqliteUtc(prev), fromSqliteUtc(r.reset_at)) : 0;
+      const len = prev ? rolloverBoundariesBetween(fromSqliteUtc(prev), fromSqliteUtc(r.reset_at)) : 0;
       if (len > best) { best = len; bestEnded = r.reset_at; }
       prev = r.reset_at;
     }
@@ -352,6 +354,7 @@ const canManageFeeds = async (user, counterId) => {
 // The footer text and the source-code link are only shown to admins, so they aren't sent to anyone else
 const siteConfig = (user) => ({
   default_theme: DEFAULT_THEME,
+  ...wordingForClient(),
   ...(user?.isAdmin ? {
     footer_text: process.env.FOOTER_TEXT || '',
     source_url: /^https:\/\//i.test(process.env.SOURCE_URL || '') ? process.env.SOURCE_URL : ''
@@ -548,6 +551,34 @@ app.post('/api/my-theme', async (req, res) => {
 });
 
 // Settings endpoints
+// When the day count goes up each day. Anyone can read it; changing it needs settings permission.
+// Changing it never adds or skips a day: if today's count-up already happened (at the old time), the
+// next one is tomorrow at the new time; if not, it happens today at the new time (now, if that's passed).
+app.get('/api/rollover', (req, res) => res.json({ time: rolloverText(), timezone: TRACKER_TZ }));
+app.put('/api/rollover', async (req, res) => {
+  try {
+    if (!req.user?.canEditSettings) return res.status(403).json({ error: 'Settings permission required' });
+    const m = ROLLOVER_RE.exec(String(req.body?.time || ''));
+    if (!m) return res.status(400).json({ error: 'Time must be HH:MM (24-hour), e.g. 06:00' });
+    const next = { h: +m[1], m: +m[2] };
+    const before = rolloverText();
+    if (next.h === ROLLOVER.h && next.m === ROLLOVER.m) return res.json({ time: before, timezone: TRACKER_TZ });
+    const now = new Date();
+    await applyDailyIncrements(now);                 // settle anything due under the old time first
+    const doneToday = now >= rolloverOn(now);         // today's count-up already happened (old time)
+    const anchor = rolloverOn(now, next);
+    if (!doneToday) anchor.setDate(anchor.getDate() - 1);
+    await db.run('UPDATE counters SET last_auto_increment = ?', [toSqliteUtc(anchor)]);
+    await db.run('UPDATE global_settings SET rollover_time = ? WHERE id = 1', [`${m[1]}:${m[2]}`]);
+    ROLLOVER = next;
+    await applyDailyIncrements(new Date());          // today's, if the new time has already passed
+    await logAction(req.user.id, 'ROLLOVER_TIME_SET', `Day count goes up at ${rolloverText()} (was ${before})`, getClientIp(req));
+    res.json({ time: rolloverText(), timezone: TRACKER_TZ });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to change the time' });
+  }
+});
+
 app.get('/api/global-settings', async (req, res) => {
   try {
     const settings = await db.get('SELECT * FROM global_settings WHERE id = 1');
@@ -622,7 +653,7 @@ app.post('/api/global-settings', async (req, res) => {
     let params = [
       tracker_name,
       tracker_subtitle,
-      incident_type || 'Major Cyber Security Event',
+      incident_type || WORDING.incident_type,
       ticker_speed || 100,
       timezone || TRACKER_TZ,
       background_pulse_enabled !== undefined ? (background_pulse_enabled ? 1 : 0) : 1,
@@ -632,7 +663,7 @@ app.post('/api/global-settings', async (req, res) => {
     // Name shown above the security-events ticker; blank goes back to the default
     if (ticker_title !== undefined) {
       query += ', ticker_title = ?';
-      params.push(String(ticker_title || '').trim().slice(0, 40) || 'SECURITY EVENTS FEED');
+      params.push(String(ticker_title || '').trim().slice(0, 40) || WORDING.ticker_title);
     }
 
     if (status_pages) {
@@ -738,8 +769,8 @@ function countdownFields(counter, now = new Date()) {
   if (counter?.count_mode !== 'until' || !counter.target_date) return { count_mode: 'since' };
   const [y, m, d] = counter.target_date.split('-').map(Number);
   const target = new Date(y, m - 1, d, 6, 0, 0);
-  const until = now < target ? sixAmBoundariesBetween(now, target) : 0;
-  const past = now >= target ? sixAmBoundariesBetween(target, now) : 0;
+  const until = now < target ? rolloverBoundariesBetween(now, target) : 0;
+  const past = now >= target ? rolloverBoundariesBetween(target, now) : 0;
   const from = counter.countdown_from ? fromSqliteUtc(counter.countdown_from) : null;
   return {
     count_mode: 'until',
@@ -747,7 +778,7 @@ function countdownFields(counter, now = new Date()) {
     target_label: counter.target_label || '',
     days_until: until,
     days_past: past,
-    countdown_total: from && from < target ? Math.max(1, sixAmBoundariesBetween(from, target)) : null,
+    countdown_total: from && from < target ? Math.max(1, rolloverBoundariesBetween(from, target)) : null,
     target_status: until > 0 ? 'ahead' : past === 0 ? 'today' : 'passed'
   };
 }
@@ -821,7 +852,7 @@ async function trackerView(counter, full = false) {
     slug: counter.slug,
     name: counter.name,
     subtitle: counter.subtitle || '',
-    incident_type: counter.incident_type || 'Incident',
+    incident_type: counter.incident_type || WORDING.tracker_incident,
     days_since: counter.days_since,
     last_reset_time: counter.last_reset_time,
     longest_streak: counter.longest_streak || 0,
@@ -938,7 +969,7 @@ app.post('/api/counters', async (req, res) => {
       `INSERT INTO counters (user_id, name, slug, subtitle, incident_type, theme_name, links, is_public, days_since, is_global)
        VALUES (?, ?, ?, ?, ?, ?, '[]', 1, 0, 0)`,
       [req.user.id, name, slug, String(req.body.subtitle || '').slice(0, 120),
-       String(req.body.incident_type || 'Incident').slice(0, 80), DEFAULT_THEME]
+       String(req.body.incident_type || WORDING.tracker_incident).slice(0, 80), DEFAULT_THEME]
     );
     await logAction(req.user.id, 'TRACKER_CREATED', `${name} (/t/${slug})`, getClientIp(req));
     const counter = await db.get('SELECT * FROM counters WHERE id = ?', [result.lastID]);
@@ -1149,7 +1180,7 @@ app.post('/api/counter/:id/start-date', async (req, res) => {
     if (await offForChanges(req.user, counter, res)) return;
 
     const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.body?.date || ''));
-    const tm = /^(\d{2}):(\d{2})$/.exec(String(req.body?.time || '06:00'));
+    const tm = /^(\d{2}):(\d{2})$/.exec(String(req.body?.time || rolloverText()));
     if (!dm || !tm) return res.status(400).json({ error: 'Date must be YYYY-MM-DD and time HH:MM' });
     const start = new Date(+dm[1], +dm[2] - 1, +dm[3], +tm[1], +tm[2]); // server runs in the tracker time zone
     if (isNaN(start) || start.getMonth() !== +dm[2] - 1 || +tm[1] > 23 || +tm[2] > 59) return res.status(400).json({ error: 'That date or time does not exist' });
@@ -1159,7 +1190,7 @@ app.post('/api/counter/:id/start-date', async (req, res) => {
     if (last && start < fromSqliteUtc(last.reset_at)) {
       return res.status(400).json({ error: `The start can't be before the last logged incident (${easternTime(fromSqliteUtc(last.reset_at).toISOString())})` });
     }
-    const days = sixAmBoundariesBetween(start, now);
+    const days = rolloverBoundariesBetween(start, now);
     if (days >= 10000) return res.status(400).json({ error: 'That is too far back' });
     const record = Math.max(counter.longest_streak || 0, days);
     if (req.body?.preview) return res.json({ days, start: start.toISOString(), record, new_record: days > (counter.longest_streak || 0) });
@@ -1195,7 +1226,7 @@ app.put('/api/counter/:id/count-mode', async (req, res) => {
       if (isNaN(target) || target.getMonth() !== +dm[2] - 1) return res.status(400).json({ error: 'That date does not exist' });
       const today = new Date(); today.setHours(0, 0, 0, 0);
       if (target < today) return res.status(400).json({ error: 'Pick today or a later date' });
-      if (sixAmBoundariesBetween(new Date(), target) >= 10000) return res.status(400).json({ error: 'That is too far away' });
+      if (rolloverBoundariesBetween(new Date(), target) >= 10000) return res.status(400).json({ error: 'That is too far away' });
       updates.target_date = raw;
       // Progress is measured from when this countdown was set
       if (counter.count_mode !== 'until' || counter.target_date !== raw || !counter.countdown_from) updates.countdown_from = toSqliteUtc(new Date());
@@ -1451,7 +1482,7 @@ app.delete('/api/counter/:id/history/:entryId', async (req, res) => {
       const before = history[1]?.reset_at || null;
       const start = before || counter.created_at;
       prev = {
-        days_since: start ? sixAmBoundariesBetween(fromSqliteUtc(start), fromSqliteUtc(entry.reset_at)) : 0,
+        days_since: start ? rolloverBoundariesBetween(fromSqliteUtc(start), fromSqliteUtc(entry.reset_at)) : 0,
         last_reset_time: before,
         longest_streak: counter.longest_streak || 0,
         longest_streak_ended: counter.longest_streak_ended
@@ -2437,6 +2468,7 @@ async function swapDatabase(newPath, { prepare, rollback } = {}) {
       throw err;
     }
     await loadSavedThreatLevel().catch(() => {});
+    await loadRollover().catch(() => {});
   } finally {
     dbMaintenance = false;
   }
@@ -2803,8 +2835,8 @@ function setupScheduledJobs() {
   cron.schedule('17 * * * *', () => autoBackupIfDue().catch(err => console.error('[BACKUP] Failed:', err.message)));
   autoBackupIfDue().catch(err => console.error('[BACKUP] Failed:', err.message));
 
-  // Count up at 6:00 AM tracker time; catch-up also runs hourly in case the machine was asleep at 6
-  cron.schedule('0 6 * * *', () => applyDailyIncrements(), { timezone: TRACKER_TZ });
+  // Count up at the rollover time: checked every minute (cheap), so any time set in Count & Reset works
+  cron.schedule('* * * * *', () => applyDailyIncrements(), { timezone: TRACKER_TZ });
   cron.schedule('5 * * * *', () => applyDailyIncrements(), { timezone: TRACKER_TZ });
 
   // Fetch security events (every hour)
@@ -2872,10 +2904,21 @@ async function performReset(counter, userId, reason) {
 const toSqliteUtc = (date) => date.toISOString().replace('T', ' ').slice(0, 19);
 const fromSqliteUtc = (raw) => new Date(/[zZ]$/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
 
-// Number of 6:00 AM boundaries (server TZ = TRACKER_TZ) in (since, now]
-function sixAmBoundariesBetween(since, now) {
-  const next = new Date(since);
-  next.setHours(6, 0, 0, 0);
+// When the day count goes up each day (tracker time zone), site-wide. Loaded from global_settings.
+let ROLLOVER = { h: 6, m: 0 };
+const ROLLOVER_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const rolloverText = () => `${String(ROLLOVER.h).padStart(2, '0')}:${String(ROLLOVER.m).padStart(2, '0')}`;
+async function loadRollover() {
+  const row = await db.get('SELECT rollover_time FROM global_settings WHERE id = 1').catch(() => null);
+  const m = ROLLOVER_RE.exec(row?.rollover_time || '');
+  ROLLOVER = m ? { h: +m[1], m: +m[2] } : { h: 6, m: 0 };
+}
+// The rollover moment on `day`'s date
+const rolloverOn = (day, r = ROLLOVER) => { const d = new Date(day); d.setHours(r.h, r.m, 0, 0); return d; };
+
+// Number of rollover moments (server TZ = TRACKER_TZ) in (since, now]
+function rolloverBoundariesBetween(since, now) {
+  const next = rolloverOn(since);
   if (next <= since) next.setDate(next.getDate() + 1);
   let count = 0;
   while (next <= now && count < 10000) {
@@ -2885,7 +2928,7 @@ function sixAmBoundariesBetween(since, now) {
   return count;
 }
 
-// Run the 6am catch-up before serving counts, at most once a minute, so a machine
+// Run the rollover catch-up before serving counts, at most once a minute, so a machine
 // that just woke from standby never shows a stale number
 let lastIncrementCheck = 0;
 async function ensureIncrements() {
@@ -2903,7 +2946,7 @@ async function applyDailyIncrements(now = new Date()) {
         await db.run('UPDATE counters SET last_auto_increment = ? WHERE id = ?', [toSqliteUtc(now), c.id]);
         continue;
       }
-      const days = sixAmBoundariesBetween(fromSqliteUtc(since), now);
+      const days = rolloverBoundariesBetween(fromSqliteUtc(since), now);
       if (days > 0) {
         await db.run(
           'UPDATE counters SET days_since = days_since + ?, last_auto_increment = ? WHERE id = ?',
@@ -2947,6 +2990,7 @@ const PORT = process.env.PORT || 3001;
 
 async function start() {
   await initDb();
+  await loadRollover();
   await loadSavedThreatLevel();
   refreshThreatLevel();
   setupScheduledJobs();
