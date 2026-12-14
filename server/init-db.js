@@ -134,7 +134,9 @@ const THEMES = [
   ['Sunset Cruise', 'Fun & Travel', '#FF8C42', '#C04CFD', '#170B24', '#FFD3A5', '#FFF4EA', '#FF3B5C'],
   ['Road Trip', 'Fun & Travel', '#F4A259', '#2A9D8F', '#141A1C', '#E9C46A', '#FDF6EC', '#E63946'],
   ['Campfire', 'Fun & Travel', '#FF7A1A', '#3E7A4C', '#0C120D', '#FFC15E', '#FFF4E0', '#FF3B3B'],
-  ['Ski Lodge', 'Fun & Travel', '#9AD1FF', '#B23A48', '#0B1420', '#FFFFFF', '#F4F8FF', '#FF5A5F']
+  ['Ski Lodge', 'Fun & Travel', '#9AD1FF', '#B23A48', '#0B1420', '#FFFFFF', '#F4F8FF', '#FF5A5F'],
+  ['Pirate Cove', 'Fun & Travel', '#E0B04A', '#1F6F8B', '#0B1418', '#F2D38A', '#F5EBDD', '#D7263D'],
+  ['Space Camp', 'Fun & Travel', '#4FA3FF', '#F26B21', '#060B1C', '#FFFFFF', '#E8F1FF', '#FF3B3B']
 ];
 
 export const DEFAULT_FEEDS = WORDING.feeds;

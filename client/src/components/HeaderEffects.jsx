@@ -64,7 +64,7 @@ export const DEFAULT_HEADER_EFFECT = 'lightning';
 export const DEFAULT_BACKGROUND = 'matrix';
 const BG_IDS = ['rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami', 'tornado', 'volcano',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary', 'network', 'firewall',
-  'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach',
+  'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets',
   'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins', 'marigolds', 'harvest', 'lights'];
 const BG_LABELS = { firewall: 'Embers', binary: 'Binary Columns', stadium: 'Spotlights' };
 export const BACKGROUND_EFFECTS = [
@@ -122,7 +122,7 @@ const THEME_EFFECTS = {
   'Día de los Muertos': 'marigolds', 'Diwali': 'diyas', 'Thanksgiving': 'harvest', 'Hanukkah': 'menorah', 'Kwanzaa': 'kinara',
   'Deep Space': 'meteors', 'Fault Line': 'earthquake', 'Twister': 'tornado',
   'Big Top': 'circus', 'Carnival Night': 'circus', 'Cotton Candy': 'confetti', 'Tropical Getaway': 'beach', 'Sunset Cruise': 'beach',
-  'Road Trip': 'synthwave', 'Campfire': 'fireflies', 'Ski Lodge': 'snow'
+  'Road Trip': 'synthwave', 'Campfire': 'fireflies', 'Ski Lodge': 'snow', 'Pirate Cove': 'pirates', 'Space Camp': 'rockets'
 };
 const CATEGORY_EFFECTS = { 'Big Ten': 'stadium', 'Sports': 'stadium', 'Cyberpunk': 'glitch', 'Retro Gaming': 'arcade', 'Nature': 'fireflies', 'Spooky': 'haunted', 'Terminal': 'binary', 'Holiday': 'confetti', 'Fun & Travel': 'confetti' };
 export const themeEffect = (theme) => THEME_EFFECTS[theme?.name] || CATEGORY_EFFECTS[theme?.category] || DEFAULT_HEADER_EFFECT;

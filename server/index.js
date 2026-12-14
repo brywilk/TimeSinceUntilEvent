@@ -755,10 +755,10 @@ const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp',
   'football', 'basketball', 'soccer', 'baseball', 'hockey', 'stadium', 'racing',
   'glitch', 'binary', 'radar', 'network', 'firewall', 'fireflies', 'bubbles', 'sakura',
-  'leaves', 'confetti', 'fireworks', 'circus', 'beach', ...HOLIDAY_EFFECTS, 'theme', 'mood', 'holiday', 'none'];
+  'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets', ...HOLIDAY_EFFECTS, 'theme', 'mood', 'holiday', 'none'];
 const BACKGROUND_EFFECTS = ['matrix', 'rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami',
   'tornado', 'volcano', 'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary',
-  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach',
+  'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets',
   'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins', 'marigolds', 'harvest', 'lights',
   'theme', 'mood', 'holiday', 'none'];
 const TITLE_STYLES = ['match', 'surge', 'broken', 'steady', 'glitch', 'decrypt', 'typewriter', 'alarm', 'wave', 'bounce',
