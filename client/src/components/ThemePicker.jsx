@@ -1,6 +1,6 @@
 import { readable } from '../contrast';
 import { getDefaultTheme } from '../siteConfig';
-const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
+const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Fun & Travel', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 
 export default function ThemePicker({ themes, activeId, onPick, disabled }) {
   const DEFAULT_THEME = getDefaultTheme();

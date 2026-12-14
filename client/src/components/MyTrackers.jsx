@@ -11,7 +11,7 @@ import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICON
 import { getDefaultTheme, say } from '../siteConfig';
 
 const MAX_LINKS = 3;
-const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
+const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Fun & Travel', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 
 const toForm = (t) => ({
   name: t.name,

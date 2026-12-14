@@ -30,7 +30,7 @@ const STYLE_FOR_EFFECT = {
   blood: 'haunted', slime: 'broken', haunted: 'haunted', arcade: 'bounce', synthwave: 'chrome', warp: 'shimmer',
   football: 'heartbeat', basketball: 'bounce', soccer: 'bounce', baseball: 'heartbeat', hockey: 'frozen', stadium: 'heartbeat', racing: 'chrome',
   glitch: 'glitch', binary: 'decrypt', radar: 'typewriter', network: 'decrypt', firewall: 'burning',
-  fireflies: 'steady', bubbles: 'wave', sakura: 'wave', leaves: 'wave', confetti: 'bounce', fireworks: 'shimmer', none: 'steady',
+  fireflies: 'steady', bubbles: 'wave', sakura: 'wave', leaves: 'wave', confetti: 'bounce', circus: 'bounce', beach: 'wave', fireworks: 'shimmer', none: 'steady',
   newyear: 'shimmer', lanterns: 'shimmer', hearts: 'heartbeat', shamrocks: 'bounce', eggs: 'bounce', sprouts: 'wave', rainbow: 'wave', flags: 'wave',
   pumpkins: 'haunted', marigolds: 'wave', diyas: 'shimmer', harvest: 'steady', menorah: 'shimmer', lights: 'shimmer', kinara: 'steady'
 };
@@ -54,7 +54,7 @@ const EFFECT_ICONS = {
   stadium: ['🏟️', '📣'], racing: ['🏁', '🏎️'],
   glitch: ['📟', '⚠️'], binary: ['💾', '🖥️'], radar: ['📡', '🛰️'], network: ['🌐', '🛡️'], firewall: ['🔥', '🧱'],
   fireflies: ['✨', '🌙'], bubbles: ['🫧', '🐠'], sakura: ['🌸', '🌸'], leaves: ['🍂', '🍁'],
-  confetti: ['🎉', '🎊'], fireworks: ['🎆', '🎇'], none: ['⚠️', '⚠️'],
+  confetti: ['🎉', '🎊'], circus: ['🎪', '🤹'], beach: ['🏖️', '🌴'], fireworks: ['🎆', '🎇'], none: ['⚠️', '⚠️'],
   newyear: ['🥂', '🎆'], lanterns: ['🏮', '🧧'], hearts: ['💘', '💖'], shamrocks: ['☘️', '🍀'], eggs: ['🐣', '🌷'],
   sprouts: ['🌱', '🌍'], rainbow: ['🌈', '✨'], flags: ['🇺🇸', '⭐'], pumpkins: ['🎃', '🦇'], marigolds: ['💀', '🌼'], diyas: ['🪔', '✨'],
   harvest: ['🦃', '🍂'], menorah: ['🕎', '✨'], lights: ['🎄', '🎁'], kinara: ['🕯️', '🌽']

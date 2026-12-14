@@ -125,7 +125,16 @@ const THEMES = [
   ['Diwali', 'Holiday', '#FF9933', '#B5179E', '#140716', '#FFD166', '#FFF8E7', '#FF4D4D'],
   ['Thanksgiving', 'Holiday', '#E07A2E', '#8B4513', '#140C05', '#F4C430', '#FFF3E0', '#C0392B'],
   ['Hanukkah', 'Holiday', '#4DA3FF', '#C0C7D1', '#050B1A', '#FFE08A', '#F0F6FF', '#FF6B6B'],
-  ['Kwanzaa', 'Holiday', '#E53935', '#2E7D32', '#0A0A0A', '#FFC107', '#FFFFFF', '#FF7043']
+  ['Kwanzaa', 'Holiday', '#E53935', '#2E7D32', '#0A0A0A', '#FFC107', '#FFFFFF', '#FF7043'],
+
+  ['Big Top', 'Fun & Travel', '#E63946', '#FFD166', '#160A0E', '#FFD166', '#FFF5E6', '#FF7B00'],
+  ['Carnival Night', 'Fun & Travel', '#FF4FD8', '#2DE2E6', '#120A24', '#FFE66D', '#FFF6FF', '#FF3B5C'],
+  ['Cotton Candy', 'Fun & Travel', '#FF8FCF', '#8FD3FF', '#1A1026', '#BDE0FE', '#FFF0FA', '#FF4D6D'],
+  ['Tropical Getaway', 'Fun & Travel', '#00C2A8', '#FF7F50', '#03201F', '#FFD166', '#F0FFFB', '#FF4D4D'],
+  ['Sunset Cruise', 'Fun & Travel', '#FF8C42', '#C04CFD', '#170B24', '#FFD3A5', '#FFF4EA', '#FF3B5C'],
+  ['Road Trip', 'Fun & Travel', '#F4A259', '#2A9D8F', '#141A1C', '#E9C46A', '#FDF6EC', '#E63946'],
+  ['Campfire', 'Fun & Travel', '#FF7A1A', '#3E7A4C', '#0C120D', '#FFC15E', '#FFF4E0', '#FF3B3B'],
+  ['Ski Lodge', 'Fun & Travel', '#9AD1FF', '#B23A48', '#0B1420', '#FFFFFF', '#F4F8FF', '#FF5A5F']
 ];
 
 export const DEFAULT_FEEDS = WORDING.feeds;
