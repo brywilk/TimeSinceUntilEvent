@@ -1816,3 +1816,9 @@ a.nav-btn { text-decoration: none; }
 .export-panel .export-period select { flex: 1; min-width: 0; }
 .export-panel .settings-group select { width: 100%; }
 .export-panel .pw-row .primary { width: 100%; }
+
+/* Holiday blend level */
+.holiday-blend { margin: 4px 0 14px; }
+.holiday-blend .blend-label { font-size: 0.8em; font-weight: 700; margin-bottom: 6px; }
+.holiday-blend .blend-seg button { font-size: 0.74em; padding-left: 4px; padding-right: 4px; }
+.holiday-blend .api-hint { margin-top: 6px; display: block; }

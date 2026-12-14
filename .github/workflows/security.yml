@@ -1,0 +1,109 @@
+name: Security checks
+
+# Free checks that run on every deploy (deploy.yml calls this first), on pull requests, every Monday
+# and on demand (Actions → Security checks → Run workflow). A failing check blocks the deploy.
+#   build    - installs, builds the client and starts the server against an empty database
+#   deps     - npm audit; fails on high or critical vulnerabilities
+#   secrets  - gitleaks over the whole git history
+#   codeql   - GitHub's code analysis for JavaScript; public repositories only (free there,
+#              paid on private ones), results under Security → Code scanning
+on:
+  pull_request:
+  schedule:
+    - cron: '0 13 * * 1'   # Mondays 13:00 UTC, to catch newly published vulnerabilities
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and start
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix client
+      - name: Check server syntax
+        run: for f in server/*.js; do node --check "$f"; done
+      - name: Build client
+        run: npm run build
+      - name: Start server and check it answers
+        env:
+          NODE_ENV: production
+          PORT: 3001
+          JWT_SECRET: ci-only-secret-not-used-anywhere-else
+          ADMIN_INITIAL_PASSWORD: ci-only-password-1234
+          DATABASE_PATH: ${{ runner.temp }}/ci.db
+          BACKUP_DIR: ${{ runner.temp }}/backups
+        run: |
+          node server/index.js > server.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://localhost:3001/api/health >/dev/null && break; sleep 0.5; done
+          curl -sf http://localhost:3001/api/health
+          curl -sf http://localhost:3001/api/global-counter | grep -q '"days_since"'
+          curl -sf http://localhost:3001/api/themes | grep -q '"primary_color"'
+          curl -sf http://localhost:3001/ | grep -qi '<div id="root"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3001/api/admin/export/summary)
+          [ "$code" = "403" ] || { echo "Admin route answered $code without sign-in"; exit 1; }
+          echo "Server started and answered correctly"
+      - name: Server log
+        if: always()
+        run: cat server.log || true
+
+  deps:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Server packages
+        run: npm audit --audit-level=high
+      - name: Client packages
+        run: npm audit --audit-level=high --prefix client
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (checksum verified)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/$file"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep " $file\$" | sha256sum -c -
+          tar -xzf "$file" gitleaks
+      - name: Scan the whole history
+        run: ./gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+
+  codeql:
+    name: CodeQL
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v3

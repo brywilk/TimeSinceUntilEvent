@@ -13,17 +13,23 @@
     "db:init": "node server/init-db.js"
   },
   "dependencies": {
-    "express": "^4.18.2",
-    "cors": "^2.8.5",
-    "sqlite": "^5.0.0",
-    "sqlite3": "^5.1.6",
-    "jsonwebtoken": "^9.0.0",
-    "bcryptjs": "^2.4.3",
-    "node-cron": "^3.0.2",
     "axios": "^1.6.1",
-    "express-static-gzip": "^2.1.5"
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "express-static-gzip": "^2.1.5",
+    "jsonwebtoken": "^9.0.0",
+    "node-cron": "^4.6.0",
+    "sqlite": "^5.0.0",
+    "sqlite3": "^6.0.1"
   },
   "devDependencies": {
     "concurrently": "^8.2.1"
+  },
+  "overrides": {
+    "tar": "^8.1.8"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

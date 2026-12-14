@@ -1,0 +1,12 @@
+# Secret scanning rules for gitleaks (used by .github/workflows/security.yml).
+# Starts from gitleaks' built-in rules and only allows the documentation placeholders below.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder keys in documentation examples"
+regexTarget = "match"
+regexes = [
+  '''dsli_your_key''',
+  '''dsli_\.\.\.''',
+]

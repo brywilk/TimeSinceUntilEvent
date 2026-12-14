@@ -5,6 +5,20 @@ organization, shared trackers for teams and projects, countdowns to dates that m
 security-events ticker, the SANS ISC threat level, and a reset API you can call from scripts, monitoring
 tools, Slack or an AI assistant.
 
+## ⚡ TL;DR
+
+- **What it is:** a big "N days since the last incident" counter that ticks over every day at 6:00 AM and
+  resets when something happens. One main tracker, plus shared trackers for teams.
+- **Run it locally:** `npm install && npm install --prefix client && npm run dev`, then open
+  `http://localhost:5173` and sign in as `admin` with the one-time password printed in the terminal.
+- **Put it online:** any host that runs Docker or Node 22, with one secret (`JWT_SECRET`) and a folder that
+  persists. Fly.io has a step-by-step guide in [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Use it:** everything is in the ⚙ gear menu: log an incident, browse history, pick a theme, add trackers,
+  make API keys, export incidents.
+- **Hook it up:** reset or check it from scripts (API key), Slack (`/incident`) or an AI assistant (MCP).
+- **Stays safe:** every deploy runs free security checks first (dependency audit, secret scan, a build
+  and start test, and CodeQL on public copies). See [Security checks](#️-security-checks).
+
 ## ✨ Features
 
 ### Counting
@@ -35,8 +49,11 @@ tools, Slack or an AI assistant.
   to its background is lightened just enough to reach 5:1 contrast, keeping its hue
 - **Holidays**: 15 holidays (New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Earth
   Day, Pride Month, Independence Day, Halloween, Día de los Muertos, Diwali, Thanksgiving, Hanukkah,
-  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and a tracker switches
-  to the holiday's theme while it's on, then goes back to your pick. Choose which holidays count, and
+  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday themes** and a tracker takes on
+  the holiday's colors while it's on, then goes back to your pick. **Blend with your theme** sets how much:
+  **Subtle** (your theme with holiday accents), **Balanced** (default: your main color, holiday accents, a
+  tinted background), **Festive** (holiday colors lead, yours as the accent) or **Holiday only** (the
+  holiday's theme replaces yours). The switch turns it all off. Choose which holidays count, and
   **change when each one starts and stops** (e.g. Christmas from Dec 1): the change is saved as days
   around the holiday, so it repeats every year, even for holidays whose date moves. Dates that move each
   year (Lunar New Year, Diwali, Hanukkah) are built in through 2030–2035
@@ -123,30 +140,93 @@ A tracker that's **turned off** keeps its data. Its page says it's off; nobody c
 admins editing), its API keys, Slack and MCP calls are refused, and no new trackers can be made while all
 trackers are off. The main tracker is never affected.
 
-## 🛠️ Local development
+## 📦 Install
 
-Requires Node.js 18+.
+### TL;DR setup
 
 ```bash
-npm install
-cd client && npm install && cd ..
-npm run dev          # API on :3001, Vite on :5173
+git clone <this-repo-url> days-since && cd days-since
+npm install && npm install --prefix client
+npm run dev
 ```
 
-Open `http://localhost:5173`. The database (`data/incidents.db`) is created and migrated automatically
-on startup.
+Open `http://localhost:5173`, sign in as **`admin`** with the one-time password printed in the terminal, and
+change it (gear → 🔐 My Account). That's it; the database is created for you.
 
-**First sign-in:** on a brand-new database the server creates an `admin` account and prints a one-time
-password in its log:
+To put it online, pick one:
 
+| Where | How |
+|---|---|
+| **Fly.io** (cheapest always-there option) | Follow [docs/DEPLOY.md](docs/DEPLOY.md): about 10 minutes, then every push to `main` deploys itself |
+| **Any server with Docker** | `docker build -t days-since .` then the `docker run` command below |
+| **Any server with Node 22** | `npm ci && npm ci --prefix client && npm run build`, then `NODE_ENV=production JWT_SECRET=... npm start` |
+
+### What you need
+
+- **Node.js 22 or newer** (for running it yourself) or **Docker**
+- Nothing else: SQLite is built in, and the database file is created and upgraded automatically on start
+
+### Step by step (your own computer)
+
+1. **Get the code and install packages**
+
+   ```bash
+   git clone <this-repo-url> days-since
+   cd days-since
+   npm install                  # server packages
+   npm install --prefix client  # web page packages
+   ```
+
+2. **Start it**
+
+   ```bash
+   npm run dev                  # API on :3001, web page on :5173 (reloads as you edit)
+   ```
+
+3. **Sign in.** On a brand-new database the server creates an `admin` account and prints a one-time
+   password once:
+
+   ```
+   ✓ Created admin user "admin". One-time password (shown only now): ...
+   ```
+
+   Open `http://localhost:5173`, open the ⚙ gear, sign in, then change the password straight away
+   (gear → 🔐 My Account). To choose it yourself instead, set `ADMIN_INITIAL_PASSWORD` (14+ characters)
+   before the very first start.
+
+4. **Make it yours** from the gear menu: title (📝 Title & Text), theme (🎨), effects (✨), holidays (🎁),
+   links, and people (👥 Users). The data lives in `data/incidents.db`.
+
+### Running it for real (Docker)
+
+```bash
+docker build -t days-since .
+docker run -d --name days-since -p 3001:3001 \
+  -e JWT_SECRET="$(openssl rand -base64 32)" \
+  -e TRACKER_TIMEZONE=America/New_York \
+  -v days-since-data:/app/data \
+  days-since
+docker logs days-since   # the one-time admin password is here on the first start
 ```
-✓ Created admin user "admin". One-time password (shown only now): ...
+
+Open `http://<server>:3001`. Keep the `-v` volume: it holds the database and backups. Put it behind HTTPS
+(a reverse proxy such as Caddy or nginx, or your host's load balancer) before sharing the link.
+
+### Running it for real (Node, no Docker)
+
+```bash
+npm ci && npm ci --prefix client
+npm run build                                   # builds the web page into client/dist
+NODE_ENV=production JWT_SECRET="$(openssl rand -base64 32)" npm start   # serves everything on :3001
 ```
 
-To choose it yourself instead, set `ADMIN_INITIAL_PASSWORD` before the first start. Either way, sign in
-and change it right away (gear → Account → 🔐 My Account).
+Use a process manager (systemd, pm2) to keep it running, and keep the `data/` folder backed up or on
+persistent storage. `JWT_SECRET` must stay the same between restarts, or everyone gets signed out.
 
-To try other settings locally, copy `.env.example` to `.env`, edit it, and load it before starting:
+### Settings and previews
+
+Every setting is an environment variable (full list in [Configuration](#️-configuration)). To try some
+locally, copy `.env.example` to `.env`, edit it, and load it before starting:
 
 ```bash
 set -a; source .env; set +a; npm run dev
@@ -194,8 +274,8 @@ HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
 
 See **[docs/DEPLOY.md](docs/DEPLOY.md)** for a step-by-step first deploy. In short:
 
-- Once a `FLY_API_TOKEN` repository secret is set, every push to `main` deploys through GitHub Actions.
-  Without it the deploy job is skipped.
+- Once a `FLY_API_TOKEN` repository secret is set, every push to `main` deploys through GitHub Actions,
+  after the [security checks](#️-security-checks) pass. Without the secret the deploy job is skipped.
 - To deploy by hand: `flyctl deploy`.
 - The SQLite database lives on a Fly volume mounted at `/app/data`.
 
@@ -332,11 +412,11 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 |---|---|---|
 | `GET` | `/api/health` | `{ok, awakeWindow}` |
 | `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak, plus `count_mode` and, when counting down, `target_date, target_label, days_until, days_past, countdown_total, target_status` (`ahead`, `today` or `passed`) |
-| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes`, `holiday_set` |
-| `GET` | `/api/global-theme` | Active theme colors; during a holiday with holiday themes on, the holiday's theme plus `holiday` and `base_theme` |
-| `GET` | `/api/holidays` | `{holiday_themes, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
+| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes`, `holiday_blend`, `holiday_set` |
+| `GET` | `/api/global-theme` | Active theme colors; during a holiday with holiday themes on, the holiday's colors blended with yours (see `holiday_blend`) plus `holiday` and `base_theme` |
+| `GET` | `/api/holidays` | `{holiday_themes, holiday_blend, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
 | `GET` | `/api/themes` | All themes with category |
-| `GET` | `/api/t/:slug` | A shared tracker (private ones only for its people and admins), with its effects, title style, `holiday`, `holiday_themes`, `holiday_theme_active` and the same count fields as above. Its `theme` is the holiday's while one is showing |
+| `GET` | `/api/t/:slug` | A shared tracker (private ones only for its people and admins), with its effects, title style, `holiday`, `holiday_themes`, `holiday_blend`, `holiday_theme_active` and the same count fields as above. While a holiday is showing, its `theme` is the blended one and `base_theme` names the tracker's own |
 | `GET` | `/api/counter/:id` | A tracker by id |
 | `GET` | `/api/counter/:id/history?page=1&year=2026&month=12` | 10 per page, newest first: `{entries, total, page, pages, per_page, year, month, periods: [{year, month, count}], latest_id, can_undo, can_clear_record, longest_streak}`. `year` and `month` are optional filters in the tracker's time zone; usernames only for signed-in users |
 | `GET` | `/api/counter/:id/feeds` | Ticker feed sources |
@@ -359,7 +439,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 |---|---|---|---|
 | `GET` | `/api/my-counters` | | Signed in; trackers you own or were added to, with your `role`, `can_edit`, `can_delete` |
 | `POST` | `/api/counters` | `{name, subtitle?, incident_type?}` | Signed in, up to the trackers-per-person limit (admins unlimited; one-tracker accounts can't) |
-| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, holiday_themes, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
+| `PUT` | `/api/counter/:id` | Any of `name, subtitle, incident_type, slug, theme_name, is_public, holiday_themes, holiday_blend, links` (≤ 3 `{label, url}`), `header_effect, header_effect_level, background_effect, background_effect_level, title_style, title_icons` | Owner, manager or admin |
 | `PUT` | `/api/counter/:id/count-mode` | `{mode: "since"\|"until", target_date?: "YYYY-MM-DD", target_label?}`: `until` needs a date of today or later. Returns the countdown fields. Use `global` as the id for the main tracker | Main tracker: settings permission. Others: owner, manager or admin |
 | `DELETE` | `/api/counter/:id` | | Owner or admin (not the main tracker); also deletes accounts made only for it |
 | `POST` | `/api/counter/:id/reset` | `{reason}` | Main tracker: reset permission. Others: owner, manager, member or admin |
@@ -393,7 +473,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
-| `PUT` | `/api/holidays` | `{themes?: bool, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after` and whether it's `custom`. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool, blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after` and whether it's `custom`. Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
 
 ### Users (admin)
@@ -558,11 +638,44 @@ npx @modelcontextprotocol/inspector --cli https://<your-tracker-host>/api/v1/mcp
   (usually right after a deploy). The command still ran. Check History, or just repeat it: a repeated
   reset is recognized and not logged twice.
 - **The page switched to a holiday theme I didn't pick:** holiday themes are on (gear → 🎁 Holidays). Turn them
-  off, or untick that holiday; your own theme comes back straight away.
+  off, or untick that holiday; your own theme comes back straight away. If you want less of it, set
+  **Blend with your theme** to Subtle.
 - **Log incident is missing:** the tracker is counting down (Days Until). Switch it back to Days Since
   under Count & Reset.
 - **Logs:** `flyctl logs`
 - **Rebuild from scratch:** `flyctl deploy --no-cache`
+
+## 🛡️ Security checks
+
+Free checks run in GitHub Actions ([.github/workflows/security.yml](.github/workflows/security.yml)) on every
+push to `main` **before it deploys**, on pull requests, every Monday, and whenever you run them by hand. If
+any check fails, the deploy doesn't happen and the site keeps running the last good version.
+
+| Check | What it does | Fails when |
+|---|---|---|
+| **Build and start** | Installs everything, checks the server code, builds the web page, starts the server on an empty database and calls a few endpoints | The build breaks, the server doesn't start, or an admin route answers without sign-in |
+| **Dependency audit** | `npm audit` for the server and the web page | A package has a **high** or **critical** known vulnerability |
+| **Secret scan** | [gitleaks](https://github.com/gitleaks/gitleaks) over the **whole git history** (rules in [.gitleaks.toml](.gitleaks.toml)) | Anything that looks like a real key, token or password is committed |
+| **CodeQL** | GitHub's code analysis for JavaScript (`security-extended` queries) | Runs on **public** repositories only (free there; private ones need a paid plan). Findings appear under Security → Code scanning |
+| **Dependabot** | [.github/dependabot.yml](.github/dependabot.yml): a weekly pull request for package and Action updates | Never fails; it proposes updates |
+
+**Checking that they work**
+
+- **Actions** tab → **Security checks** shows each run; a green tick on a commit means every check passed.
+- To run them now: Actions → Security checks → **Run workflow**.
+- Same checks on your own computer:
+
+  ```bash
+  npm audit --audit-level=high && npm audit --audit-level=high --prefix client
+  gitleaks git --config .gitleaks.toml --redact .     # brew install gitleaks
+  ```
+
+- Turn on **Dependabot alerts** and **Dependabot security updates** in Settings → Code security, so GitHub
+  also warns about and fixes vulnerable packages between runs (free).
+- **Emergency deploy** while a check is failing: Actions → Deploy to Fly.io → Run workflow, tick **Skip the
+  security checks**. Fix the check afterwards.
+- A doc example that looks like a secret can be allowed in `.gitleaks.toml`; keep the pattern as narrow as
+  possible.
 
 ## 🔒 Security
 

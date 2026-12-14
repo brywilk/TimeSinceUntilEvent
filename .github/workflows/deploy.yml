@@ -1,15 +1,36 @@
 name: Deploy to Fly.io
 
-# Deploys every push to main. Needs a FLY_API_TOKEN repository secret
-# (flyctl tokens create deploy); without one the job is skipped.
+# Deploys every push to main once the security checks (security.yml) pass. Needs a FLY_API_TOKEN
+# repository secret (flyctl tokens create deploy); without one the deploy job is skipped.
+# For an emergency deploy while a check is failing: Actions → Deploy to Fly.io → Run workflow,
+# and tick "Skip the security checks".
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      skip_checks:
+        description: Skip the security checks (emergency only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
+  checks:
+    name: Security checks
+    if: ${{ !inputs.skip_checks }}
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
   deploy:
     name: Deploy app
+    needs: checks
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || (inputs.skip_checks && needs.checks.result == 'skipped')) }}
     runs-on: ubuntu-latest
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

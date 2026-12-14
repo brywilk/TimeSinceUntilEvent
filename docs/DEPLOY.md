@@ -78,6 +78,10 @@ In GitHub, open **Settings → Secrets and variables → Actions → New reposit
 `FLY_API_TOKEN` and paste the token. From then on, every push to `main` deploys. Without the secret the
 deploy workflow skips itself.
 
+Each deploy runs the free [security checks](../README.md#️-security-checks) first (build and start test,
+dependency audit, secret scan, and CodeQL on public repositories). If one fails, nothing is deployed and
+the site keeps the last good version.
+
 ## 7. Your own domain (optional)
 
 1. Add a DNS record at your DNS provider. Either:

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import HolidayBlend from './HolidayBlend';
 import ApiTokens from './ApiTokens';
 import PeoplePanel from './PeoplePanel';
 import StartDatePanel from './StartDatePanel';
@@ -20,6 +21,7 @@ const toForm = (t) => ({
   theme_name: t.theme_name || '',
   is_public: !!t.is_public,
   holiday_themes: !!t.holiday_themes,
+  holiday_blend: t.holiday_blend ?? 50,
   header_effect: t.header_effect || 'lightning',
   header_effect_level: t.header_effect_level || 'normal',
   background_effect: t.background_effect || DEFAULT_BACKGROUND,
@@ -182,8 +184,12 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
           <label className="switch-row">
             <input type="checkbox" checked={form.holiday_themes} onChange={e => set('holiday_themes', e.target.checked)} disabled={busy} />
             <span className="switch" aria-hidden="true" />
-            <span><strong>Holiday themes</strong><span className="api-hint">During a holiday, switch to its theme{tracker.holiday ? ` (now: ${tracker.holiday.emoji} ${tracker.holiday.name})` : ''}</span></span>
+            <span><strong>Holiday themes</strong><span className="api-hint">During a holiday, take on its colors{tracker.holiday ? ` (now: ${tracker.holiday.emoji} ${tracker.holiday.name})` : ''}</span></span>
           </label>
+          {form.holiday_themes && (
+            <HolidayBlend value={form.holiday_blend} onChange={(v) => set('holiday_blend', v)} disabled={busy}
+              base={form.theme_name || getDefaultTheme()} holiday={tracker.holiday?.theme} />
+          )}
           <label className="tracker-sub-label">Header effect</label>
           <EffectPicker
             effect={form.header_effect}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import HolidayBlend from './HolidayBlend';
 
 const shortRange = (start, end) => {
   const a = new Date(`${start}T12:00:00`), b = new Date(`${end}T12:00:00`);
@@ -95,9 +96,14 @@ export default function HolidaysPanel({ onChanged, flash, fail, onOpenEffects })
         <span className="switch" aria-hidden="true" />
         <span>
           <strong>Holiday themes</strong>
-          <span className="api-hint">During a holiday the main tracker switches to its theme, then goes back to your pick.</span>
+          <span className="api-hint">During a holiday the main tracker takes on its colors, then goes back to your pick.</span>
         </span>
       </label>
+      {data.holiday_themes && (
+        <HolidayBlend value={data.holiday_blend} disabled={busy}
+          holiday={data.current?.theme}
+          onChange={(v) => save({ blend: v }, 'Blend saved')} />
+      )}
       <p className="api-hint">
         For holiday animations, pick <strong>Holiday Calendar</strong> in{' '}
         {onOpenEffects ? <button type="button" className="link-btn" onClick={onOpenEffects}>Effects</button> : 'Effects'}.
