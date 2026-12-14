@@ -701,6 +701,12 @@ container-scan findings come from. (So `npm` isn't available in `flyctl ssh cons
 - A doc example that looks like a secret can be allowed in `.gitleaks.toml`; keep the pattern as narrow as
   possible.
 
+## 🤝 Contributing
+
+Pull requests are welcome. Open them against `main`; the security checks run on every PR. Changes are
+reviewed and merged upstream, then arrive here in the next sync, and the PR is closed with a note when
+that happens. For anything security-related, see [SECURITY.md](SECURITY.md) instead of opening a PR.
+
 ## 🔒 Security
 
 See [SECURITY.md](SECURITY.md) for how to report a vulnerability and how to harden a deployment.
