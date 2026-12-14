@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import './ResetReasonDialog.css';
+import { say } from '../siteConfig';
 
 export default function ResetReasonDialog({ onConfirm, onCancel, isLoading = false }) {
   const [reason, setReason] = useState('');
@@ -42,7 +43,7 @@ export default function ResetReasonDialog({ onConfirm, onCancel, isLoading = fal
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Briefly describe the incident..."
+              placeholder={say('Briefly describe the incident...')}
               disabled={isLoading}
               className="reason-input"
               rows="4"

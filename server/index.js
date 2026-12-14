@@ -737,7 +737,7 @@ const parseLinks = (raw) => {
 };
 
 // Title-bar animations (drawn in the browser; see client/src/components/HeaderEffects.jsx)
-const HOLIDAY_EFFECTS = ['newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'pumpkins',
+const HOLIDAY_EFFECTS = ['newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins',
   'marigolds', 'diyas', 'harvest', 'menorah', 'lights', 'kinara'];
 const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
   'earthquake', 'tornado', 'volcano', 'meteors', 'tsunami', 'sandstorm', 'hail', 'blizzard',
@@ -748,7 +748,7 @@ const HEADER_EFFECTS = ['lightning', 'storm', 'rain', 'snow', 'aurora',
 const BACKGROUND_EFFECTS = ['matrix', 'rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami',
   'tornado', 'volcano', 'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary',
   'network', 'firewall', 'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks',
-  'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'pumpkins', 'marigolds', 'harvest', 'lights',
+  'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins', 'marigolds', 'harvest', 'lights',
   'theme', 'mood', 'holiday', 'none'];
 const TITLE_STYLES = ['match', 'surge', 'broken', 'steady', 'glitch', 'decrypt', 'typewriter', 'alarm', 'wave', 'bounce',
   'heartbeat', 'shimmer', 'chrome', 'burning', 'frozen', 'haunted', 'quake', 'plain'];

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import './HistoryPage.css';
+import { say } from '../siteConfig';
 
 // SQLite timestamps are UTC with no zone marker
 const formatDate = (raw) => {
@@ -97,7 +98,7 @@ export default function HistoryPage({ counterId, token, onClose, onChanged }) {
       <div className="history-modal card" onClick={(e) => e.stopPropagation()}>
         <button className="close-btn" onClick={onClose}>✕</button>
 
-        <h2>INCIDENT HISTORY</h2>
+        <h2>{say('INCIDENT HISTORY')}</h2>
 
         {error && <div className="error-message">{error}</div>}
         {notice && <div className="history-notice">{notice}</div>}
@@ -115,7 +116,7 @@ export default function HistoryPage({ counterId, token, onClose, onChanged }) {
               <>
                 <div className="history-stepper">
                   <button onClick={() => stepYear(1)} disabled={yearIdx < 0 || yearIdx >= years.length - 1} aria-label="Previous year">‹</button>
-                  <span>{view.year} <small>{yearCount(view.year)} incident{yearCount(view.year) === 1 ? '' : 's'}</small></span>
+                  <span>{view.year} <small>{yearCount(view.year)} {say(yearCount(view.year) === 1 ? 'incident' : 'incidents')}</small></span>
                   <button onClick={() => stepYear(-1)} disabled={yearIdx <= 0} aria-label="Next year">›</button>
                 </div>
                 <div className="history-months">
@@ -139,7 +140,7 @@ export default function HistoryPage({ counterId, token, onClose, onChanged }) {
                   <button className="link-btn" onClick={() => setView({ scope: 'year', year: view.year, month: null, page: 1 })} title="See the whole year">
                     {MONTHS_LONG[view.month - 1]} {view.year}
                   </button>
-                  <small>{monthCount(view.year, view.month)} incident{monthCount(view.year, view.month) === 1 ? '' : 's'}</small>
+                  <small>{monthCount(view.year, view.month)} {say(monthCount(view.year, view.month) === 1 ? 'incident' : 'incidents')}</small>
                 </span>
                 <button onClick={() => stepMonth(-1)} disabled={monthIdx <= 0} aria-label="Next month">›</button>
               </div>
@@ -151,12 +152,12 @@ export default function HistoryPage({ counterId, token, onClose, onChanged }) {
           <div className="loading-state"><p>LOADING HISTORY...</p></div>
         ) : entries.length === 0 && periods.length > 0 ? (
           <div className="empty-state">
-            <p>[NO INCIDENTS IN {periodLabel.toUpperCase()}]</p>
-            <button className="link-btn" onClick={() => pick('all')}>Show all incidents</button>
+            <p>[{say('NO INCIDENTS')} IN {periodLabel.toUpperCase()}]</p>
+            <button className="link-btn" onClick={() => pick('all')}>{say('Show all incidents')}</button>
           </div>
         ) : entries.length === 0 ? (
           <div className="empty-state">
-            <p>[NO INCIDENTS LOGGED]</p>
+            <p>[{say('NO INCIDENTS LOGGED')}]</p>
             <p className="hint">This counter hasn't been reset yet</p>
           </div>
         ) : (
@@ -197,7 +198,7 @@ export default function HistoryPage({ counterId, token, onClose, onChanged }) {
               </div>
             )}
             {data.pages <= 1 && data.total > 0 && (
-              <p className="history-count">{data.total} incident{data.total === 1 ? '' : 's'}{view.scope !== 'all' ? ` in ${periodLabel}` : ''}</p>
+              <p className="history-count">{data.total} {say(data.total === 1 ? 'incident' : 'incidents')}{view.scope !== 'all' ? ` in ${periodLabel}` : ''}</p>
             )}
             {data.can_undo && entries.some(e => e.id === data.latest_id) && (
               <p className="history-hint">Logged by mistake? Undo the latest reset to put the days back.</p>

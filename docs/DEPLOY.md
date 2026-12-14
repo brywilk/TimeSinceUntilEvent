@@ -42,15 +42,19 @@ Uncomment and edit the lines in the `[env]` section of `fly.toml`:
 ```toml
 [env]
   NODE_ENV = "production"
+  TRACKER_EDITION = "general"                      # or "security"; set before the first deploy
   DEFAULT_THEME = "Matrix"                         # any theme name from the Theme menu
   FOOTER_TEXT = "Powered by Example Security Team"   # admins only
   SOURCE_URL = "https://github.com/your-org/your-repo"  # admins only
   LOGIN_COUNTRIES = "US"                           # who may sign in; leave out to allow anywhere
   TRACKER_URL = "https://tracker.example.com"      # your domain, for the wake-up workflow
-  TRACKER_TIMEZONE = "America/Chicago"             # days tick over at 6:00 AM here
+  TRACKER_TIMEZONE = "America/Chicago"             # days roll over here (6:00 AM unless changed in the app)
 ```
 
-All settings are listed under **Configuration** in the [README](../README.md).
+`TRACKER_EDITION` picks the starting wording ("Event Tracker" or "Incident Tracker"). It's used when the
+database is first created, so set it before step 5; afterwards rename things in the gear menu instead.
+
+Every option is listed under [Configuration](../README.md#️-configuration) in the README.
 
 ## 5. First deploy
 
@@ -78,8 +82,8 @@ In GitHub, open **Settings → Secrets and variables → Actions → New reposit
 `FLY_API_TOKEN` and paste the token. From then on, every push to `main` deploys. Without the secret the
 deploy workflow skips itself.
 
-Each deploy runs the free [security checks](../README.md#️-security-checks) first (build and start test,
-dependency audit, secret scan, and CodeQL on public repositories). If one fails, nothing is deployed and
+Each deploy runs the free [security checks](../README.md#️-security-checks) first (build and start test, Docker
+image test, dependency audit, secret scan, private-files check, and CodeQL on public repositories). If one fails, nothing is deployed and
 the site keeps the last good version.
 
 ## 7. Your own domain (optional)
@@ -106,17 +110,21 @@ These settings are already in the repo:
   in a few hundred milliseconds on the next request.
 - **Weekdays** (in `TRACKER_TIMEZONE`): the server pings itself once a minute, so it never goes idle.
 - **Weekends:** it may be suspended when nobody is using it.
-- **`.github/workflows/wake.yml`:** pings the site at the start of the week, before 6:00 AM on weekdays,
-  and just after 6:00 AM daily. It reads the address from `fly.toml` and does nothing while the app name
-  is still the placeholder.
+- **`.github/workflows/wake.yml`:** pings the site Monday at 12:00 AM, weekdays at 5:50 AM and daily at
+  6:02 AM Eastern. It reads the address from `fly.toml` and does nothing while the app name is still the
+  placeholder. If you change `TRACKER_TIMEZONE` or the rollover time, shift its times to match (a
+  sleeping machine still catches up as soon as someone visits).
 
 GitHub turns off scheduled workflows in forks and in repos with no activity for 60 days. Re-enable them
 under **Actions** if pings stop.
 
 ## 9. Integrations
 
-- **Reset API, Slack slash command and MCP server:** see the [README](../README.md#-api).
-- An admin creates API keys from gear → 🔑 API Tokens.
+- **Reset API:** see [API](../README.md#-api). **Slack:** [Slack setup](../README.md#-slack-setup).
+  **MCP:** [MCP setup](../README.md#-mcp-setup).
+- Slack and MCP secrets go in `flyctl secrets set` (`SLACK_SIGNING_SECRET`); the allow lists
+  (`SLACK_ALLOWED_USERS`, `MCP_ALLOWED_USERS`) can go in either place.
+- An admin creates API keys from gear → 🔑 API Tokens; a tracker's owner or managers from gear → 📊 My Trackers → the tracker → API.
 
 ## Backups
 

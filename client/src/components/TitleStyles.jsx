@@ -31,7 +31,7 @@ const STYLE_FOR_EFFECT = {
   football: 'heartbeat', basketball: 'bounce', soccer: 'bounce', baseball: 'heartbeat', hockey: 'frozen', stadium: 'heartbeat', racing: 'chrome',
   glitch: 'glitch', binary: 'decrypt', radar: 'typewriter', network: 'decrypt', firewall: 'burning',
   fireflies: 'steady', bubbles: 'wave', sakura: 'wave', leaves: 'wave', confetti: 'bounce', fireworks: 'shimmer', none: 'steady',
-  newyear: 'shimmer', lanterns: 'shimmer', hearts: 'heartbeat', shamrocks: 'bounce', eggs: 'bounce', sprouts: 'wave', rainbow: 'wave',
+  newyear: 'shimmer', lanterns: 'shimmer', hearts: 'heartbeat', shamrocks: 'bounce', eggs: 'bounce', sprouts: 'wave', rainbow: 'wave', flags: 'wave',
   pumpkins: 'haunted', marigolds: 'wave', diyas: 'shimmer', harvest: 'steady', menorah: 'shimmer', lights: 'shimmer', kinara: 'steady'
 };
 export const resolveTitleStyle = (style, effect) =>
@@ -56,7 +56,7 @@ const EFFECT_ICONS = {
   fireflies: ['✨', '🌙'], bubbles: ['🫧', '🐠'], sakura: ['🌸', '🌸'], leaves: ['🍂', '🍁'],
   confetti: ['🎉', '🎊'], fireworks: ['🎆', '🎇'], none: ['⚠️', '⚠️'],
   newyear: ['🥂', '🎆'], lanterns: ['🏮', '🧧'], hearts: ['💘', '💖'], shamrocks: ['☘️', '🍀'], eggs: ['🐣', '🌷'],
-  sprouts: ['🌱', '🌍'], rainbow: ['🌈', '✨'], pumpkins: ['🎃', '🦇'], marigolds: ['💀', '🌼'], diyas: ['🪔', '✨'],
+  sprouts: ['🌱', '🌍'], rainbow: ['🌈', '✨'], flags: ['🇺🇸', '⭐'], pumpkins: ['🎃', '🦇'], marigolds: ['💀', '🌼'], diyas: ['🪔', '✨'],
   harvest: ['🦃', '🍂'], menorah: ['🕎', '✨'], lights: ['🎄', '🎁'], kinara: ['🕯️', '🌽']
 };
 export const effectIcons = (effect) => EFFECT_ICONS[effect] || EFFECT_ICONS.lightning;

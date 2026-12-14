@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { say } from '../siteConfig';
 
 export const MIN_PASSWORD = 14;
 
@@ -172,7 +173,7 @@ export default function UsersPanel({ me, flash, fail }) {
               <option value="manager">Manager</option>
             </select>
             <div className="api-hint">
-              {form.role === 'manager' ? 'Manager: views, logs incidents, edits the tracker and manages its people and API keys.' : 'Member: views (even if private) and logs or undoes incidents.'}
+              {say(form.role === 'manager' ? 'Manager: views, logs incidents, edits the tracker and manages its people and API keys.' : 'Member: views (even if private) and logs or undoes incidents.')}
               {' '}This account only works on that tracker and can't create trackers.
             </div>
           </>

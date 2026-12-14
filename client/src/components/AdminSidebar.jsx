@@ -20,7 +20,7 @@ import HolidaysPanel from './HolidaysPanel';
 import { HEADER_EFFECTS, BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
 import { DEFAULT_TICKER_TITLE, MAX_TICKER_TITLE } from './SecurityTicker';
-import { siteDefault } from '../siteConfig';
+import { siteDefault, say } from '../siteConfig';
 
 const TIMEZONES = [
   'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
@@ -238,9 +238,9 @@ export default function AdminSidebar({
   const sections = [
     {
       key: 'count', icon: '🔢', label: 'Count & Reset', group: 'Tracker', show: canEdit || canReset,
-      desc: 'Days since or days until, the start date, and logging incidents',
+      desc: say('Days since or days until, the start date, and logging incidents'),
       keywords: 'days until countdown since start date reset log incident midnight clear target rollover time changes ticks over 6 am',
-      summary: countdown ? `Days until · ${shortDate(countdown.target_date)}` : 'Days since the last incident',
+      summary: countdown ? `Days until · ${shortDate(countdown.target_date)}` : say('Days since the last incident'),
       render: () => (
         <>
           {canEdit && (
@@ -257,14 +257,14 @@ export default function AdminSidebar({
           )}
           {canReset && (countdown ? (
             <div className="card-block muted">
-              <h4 className="block-title">Incidents</h4>
-              <p className="api-hint">Logging incidents and the start date apply when counting days since. Switch back to Days Since to use them.</p>
+              <h4 className="block-title">{say('Incidents')}</h4>
+              <p className="api-hint">{say('Logging incidents and the start date apply when counting days since. Switch back to Days Since to use them.')}</p>
             </div>
           ) : (
             <>
               <div className="card-block">
-                <h4 className="block-title">Log an incident</h4>
-                <button className="reset-btn danger" onClick={onOpenReset} disabled={loading}>🚨 LOG INCIDENT (RESET TO 0)</button>
+                <h4 className="block-title">{say('Log an incident')}</h4>
+                <button className="reset-btn danger" onClick={onOpenReset} disabled={loading}>🚨 {say('LOG INCIDENT (RESET TO 0)')}</button>
               </div>
               <div className="card-block">
                 <h4 className="block-title">Start date</h4>
@@ -476,8 +476,8 @@ export default function AdminSidebar({
       render: () => <DatabasePanel flash={flash} fail={fail} />
     },
     {
-      key: 'export', icon: '📤', label: 'Export Incidents', group: 'Admin', show: isAdmin,
-      desc: 'Download incident history as CSV or JSON',
+      key: 'export', icon: '📤', label: say('Export Incidents'), group: 'Admin', show: isAdmin,
+      desc: say('Download incident history as CSV or JSON'),
       keywords: 'export download csv json spreadsheet excel incidents history report',
       summary: 'CSV or JSON download',
       render: () => <ExportPanel flash={flash} fail={fail} />
@@ -618,7 +618,7 @@ export default function AdminSidebar({
           <>
             <div className="quick-actions">
               <button className="quick-btn" onClick={onOpenHistory}><span aria-hidden="true">📋</span> History</button>
-              {canReset && !countdown && <button className="quick-btn danger" onClick={onOpenReset}><span aria-hidden="true">🚨</span> Log incident</button>}
+              {canReset && !countdown && <button className="quick-btn danger" onClick={onOpenReset}><span aria-hidden="true">🚨</span> {say('Log incident')}</button>}
               {publicTracker && <a className="quick-btn" href="/"><span aria-hidden="true">🏠</span> Main tracker</a>}
             </div>
 

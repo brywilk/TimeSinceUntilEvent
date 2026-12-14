@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { PasswordField, generatePassword, MIN_PASSWORD } from './UsersPanel';
+import { say } from '../siteConfig';
 
 const ROLE_HELP = {
   member: 'Can view (even if private) and log or undo incidents',
@@ -73,7 +74,7 @@ export default function PeoplePanel({ tracker, flash, fail }) {
             <div className="person-row">
               <span className="user-name">{p.username}{isMe && <span className="you-tag"> (you)</span>}</span>
               {isMe ? <span className="admin-badge">{p.role.toUpperCase()}</span> : (
-                <select value={p.role} onChange={e => setRole(p, e.target.value)} disabled={busy} title={ROLE_HELP[p.role]}>
+                <select value={p.role} onChange={e => setRole(p, e.target.value)} disabled={busy} title={say(ROLE_HELP[p.role])}>
                   <option value="member">Member</option>
                   <option value="manager">Manager</option>
                 </select>
@@ -108,7 +109,7 @@ export default function PeoplePanel({ tracker, flash, fail }) {
             <option value="member">Member</option>
             <option value="manager">Manager</option>
           </select>
-          <div className="api-hint">{ROLE_HELP[form.role]}. Share the password with them yourself; it isn't shown again.</div>
+          <div className="api-hint">{say(ROLE_HELP[form.role])}. Share the password with them yourself; it isn't shown again.</div>
           <button className="create-btn" onClick={add} disabled={busy || form.username.trim().length < 3 || form.password.length < MIN_PASSWORD}>➕ Add</button>
         </div>
       )}

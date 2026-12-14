@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { say } from '../siteConfig';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -65,7 +66,7 @@ export default function ExportPanel({ flash, fail }) {
   };
 
   if (!info) return <p className="api-hint">Loading…</p>;
-  if (!info.total) return <p className="api-hint">No incidents have been logged yet, so there's nothing to export.</p>;
+  if (!info.total) return <p className="api-hint">{say("No incidents have been logged yet, so there's nothing to export.")}</p>;
 
   const scopeName = tracker === 'all' ? 'all trackers' : selected?.name;
   const periodName = range === 'all' ? 'all time' : range === 'year' ? year : `${MONTHS[Number(month) - 1]} ${year}`;
@@ -120,7 +121,7 @@ export default function ExportPanel({ flash, fail }) {
       </div>
 
       <div className="preview-line" aria-live="polite">
-        <strong>{count}</strong> incident{count === 1 ? '' : 's'} · {scopeName} · {periodName}
+        <strong>{count}</strong> {say(count === 1 ? 'incident' : 'incidents')} · {scopeName} · {periodName}
       </div>
 
       <div className="pw-row">

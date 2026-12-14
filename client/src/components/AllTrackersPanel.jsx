@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { say } from '../siteConfig';
 
 // Admin view of every tracker on the site (not just your own): turn them all off, turn one off,
 // or delete one. The main tracker isn't listed; it's never switched off.
@@ -91,7 +92,7 @@ export default function AllTrackersPanel({ flash, fail }) {
         return (
           <div key={t.id} className={`tracker-card ${off ? 'is-off' : ''}`}>
             <div className="tracker-row">
-              <div className="tracker-days" title="Days since last incident">{t.days_since}</div>
+              <div className="tracker-days" title={say('Days since last incident')}>{t.days_since}</div>
               <div className="tracker-meta">
                 <div className="tracker-name">
                   <span className="tracker-name-text" title={t.name}>{t.name}</span>
@@ -99,7 +100,7 @@ export default function AllTrackersPanel({ flash, fail }) {
                   {off && <span className="private-badge off-badge">OFF</span>}
                 </div>
                 <div className="tracker-sub">
-                  👤 {t.owner || 'no owner'} · 👥 {t.people} · 🔑 {t.keys} · {t.incidents} incident{t.incidents === 1 ? '' : 's'}
+                  👤 {t.owner || 'no owner'} · 👥 {t.people} · 🔑 {t.keys} · {t.incidents} {say(t.incidents === 1 ? 'incident' : 'incidents')}
                 </div>
               </div>
             </div>

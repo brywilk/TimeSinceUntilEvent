@@ -84,6 +84,7 @@ export const HOLIDAY_EFFECT_LIST = [
   { id: 'eggs', label: 'Spring Eggs', hint: 'Painted eggs and petals drift down (Easter)' },
   { id: 'sprouts', label: 'Sprouts', hint: 'Seedlings grow along the bottom while seeds drift by (Earth Day)' },
   { id: 'rainbow', label: 'Rainbow', hint: 'Rainbow ribbons flow across with sparkles (Pride)' },
+  { id: 'flags', label: 'Flags', hint: 'Red, white and blue bunting with little waving flags (Flag Day)' },
   { id: 'pumpkins', label: 'Jack-o\'-Lanterns', hint: 'Flickering carved pumpkins, fog and bats (Halloween)' },
   { id: 'marigolds', label: 'Marigolds', hint: 'Papel picado banners and falling marigold petals (Día de los Muertos)' },
   { id: 'diyas', label: 'Diyas', hint: 'A row of flickering oil lamps and rising sparks (Diwali)' },
@@ -233,6 +234,47 @@ export const HOLIDAY_ENGINE = {
       }
     },
     after: (ctx, w, h, t, c, s, dt) => drawSparks(ctx, s, dt, 40, 1.4)
+  },
+
+  // Flag Day: pennant bunting swagged along the top, and small stars-and-stripes flags fluttering down
+  flags: {
+    count: (w) => w / 60,
+    make: (w, h, first) => ({ x: rand(0, w), y: first ? rand(h * 0.3, h) : -14, vy: rand(10, 22), vx: rand(-6, 6), size: rand(9, 15), ph: rand(0, TAU), tilt: rand(-0.35, 0.35) }),
+    step: (p, dt, w, h, s, t) => { p.y += p.vy * dt; p.x += (p.vx + Math.sin(t * 0.9 + p.ph) * 10) * dt; return p.y < h + 16; },
+    draw: (ctx, p, c, s, t) => {
+      const fw = p.size * 1.6, fh = p.size, stripes = 7;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.tilt + Math.sin(t * 1.3 + p.ph) * 0.12);
+      ctx.fillStyle = DARK('#5b4636'); ctx.fillRect(-1.2, -1, 1.4, fh * 1.9);   // pole
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 ? C('#ffffff', 1) : C('#e63946', 0);
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k++) {        // each stripe ripples like cloth
+          const x = (k / 8) * fw, y = (i / stripes) * fh + Math.sin(t * 4 + p.ph + k * 0.8) * fh * 0.06 * (k / 8);
+          k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        }
+        for (let k = 8; k >= 0; k--) {
+          const x = (k / 8) * fw, y = ((i + 1) / stripes) * fh + Math.sin(t * 4 + p.ph + k * 0.8) * fh * 0.06 * (k / 8);
+          ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = C('#1d4ed8', 2); ctx.fillRect(0, 0, fw * 0.42, fh * 0.54);  // canton
+      ctx.fillStyle = C('#ffffff', 1);
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 4; q++) ctx.fillRect(fw * (0.05 + q * 0.095), fh * (0.08 + r * 0.16), 1.1, 1.1);
+      ctx.restore();
+    },
+    before: (ctx, w, h, t) => {
+      // Bunting: two swags of triangle pennants, red, white and blue
+      const colors = [C('#e63946', 0), C('#ffffff', 1), C('#1d4ed8', 2)];
+      const span = Math.max(220, w / 3), sag = Math.min(14, h * 0.13);
+      drawString(ctx, w, span, sag, tint ? DARK('') : 'rgba(255,255,255,0.55)', 3);
+      stringPoints(w, span, sag, 26).forEach((pt, i) => {
+        const sway = Math.sin(t * 1.5 + i * 0.6) * 1.2;
+        ctx.fillStyle = colors[i % 3]; ctx.globalAlpha = 0.92;
+        ctx.beginPath(); ctx.moveTo(pt.x - 7, pt.y + 3); ctx.lineTo(pt.x + 7, pt.y + 3); ctx.lineTo(pt.x + sway, pt.y + 17); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+    }
   },
 
   hearts: {

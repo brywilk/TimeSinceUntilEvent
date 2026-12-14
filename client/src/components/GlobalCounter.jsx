@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import './GlobalCounter.css';
 import { useRollover, formatRollover } from '../rollover';
-import { siteDefault, getEdition } from '../siteConfig';
+import { siteDefault, getEdition, say } from '../siteConfig';
 
 const TIMEZONE_ABBREV = {
   'America/New_York': 'EST',
@@ -122,7 +122,7 @@ export default function GlobalCounter({
       <div className="stat-tiles">
         {/* Click the last incident to see it and the ones before it */}
         {lastReset && onOpenHistory ? (
-          <button type="button" className="stat-tile stat-tile-link" onClick={onOpenHistory} title="See this incident and past ones">
+          <button type="button" className="stat-tile stat-tile-link" onClick={onOpenHistory} title={say('See this incident and past ones')}>
             <span className="stat-label">{siteDefault('last_label', 'LAST INCIDENT')} <span className="stat-more" aria-hidden="true">HISTORY ›</span></span>
             <span className="stat-value">{lastReset}</span>
           </button>

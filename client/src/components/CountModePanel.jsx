@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useRollover, formatRollover } from '../rollover';
+import { say } from '../siteConfig';
 
 const todayYmd = () => {
   const d = new Date();
@@ -43,7 +44,7 @@ export default function CountModePanel({ counterId, current, fallbackLabel, onSa
       const res = await axios.put(`/api/counter/${counterId}/count-mode`, mode === 'until' ? { mode, target_date: date, target_label: label } : { mode });
       window.dispatchEvent(new Event('counter-refresh'));
       await onSaved?.(res.data);
-      flash(mode === 'until' ? `Counting down to ${prettyDate(date)}` : 'Counting days since the last incident');
+      flash(mode === 'until' ? `Counting down to ${prettyDate(date)}` : say('Counting days since the last incident'));
     } catch (err) {
       fail(err, 'Failed to change the count');
     } finally {
@@ -63,7 +64,7 @@ export default function CountModePanel({ counterId, current, fallbackLabel, onSa
       </div>
       <p className="api-hint">
         {mode === 'since'
-          ? 'Counts up from the last logged incident. Logging one resets it to 0.'
+          ? say('Counts up from the last logged incident. Logging one resets it to 0.')
           : `Counts down to a date, like an audit, a launch or a holiday. The day ticks over at ${formatRollover(rollover)}.`}
       </p>
       {mode === 'until' && (

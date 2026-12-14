@@ -1,130 +1,179 @@
 # 🚨 Days Since Last Incident
 
-A cybersecurity "days since the last incident" tracker with a Matrix-style HUD. One main tracker for the
-organization, shared trackers for teams and projects, countdowns to dates that matter, a live
-security-events ticker, the SANS ISC threat level, and a reset API you can call from scripts, monitoring
-tools, Slack or an AI assistant.
+A big, animated "**N days since the last event**" counter. It ticks over every day and resets to 0 when
+something happens. Run one main tracker for your organization, give teams and projects their own shared
+trackers, or count down to a date that matters. Reset it from the web page, a script, Slack or an AI
+assistant.
 
-## ⚡ TL;DR
+It comes in two wordings, picked when you first install it (see [Editions](#editions)):
 
-- **What it is:** a big "N days since the last incident" counter that ticks over every day (6:00 AM unless you
-  change it) and resets when something happens. One main tracker, plus shared trackers for teams.
-- **Run it locally:** `npm install && npm install --prefix client && npm run dev`, then open
-  `http://localhost:5173` and sign in as `admin` with the one-time password printed in the terminal.
-- **Put it online:** any host that runs Docker or Node 22, with one secret (`JWT_SECRET`) and a folder that
-  persists. Fly.io has a step-by-step guide in [docs/DEPLOY.md](docs/DEPLOY.md).
-- **Use it:** everything is in the ⚙ gear menu: log an incident, browse history, pick a theme, add trackers,
-  make API keys, export incidents.
-- **Hook it up:** reset or check it from scripts (API key), Slack (`/incident`) or an AI assistant (MCP).
-- **Stays safe:** every deploy runs free security checks first (dependency audit, secret scan, a build
-  and start test, and CodeQL on public copies). The checks also run daily, a daily scan rebuilds the
-  running container when a fix is out, and Dependabot looks for updates every day. See
-  [Security checks](#️-security-checks).
+- **General** (default): "Event Tracker", "Days Since & Days Until", with a ticker of tips.
+- **Security**: "Incident Tracker", "Major Cyber Security Event", a ticker of sample security headlines and
+  the SANS ISC threat level.
+
+Everything can be renamed later in the gear menu.
+
+**Built with** Node.js 22, Express and SQLite on the server, and React with Vite for the web page. It runs
+as one small Docker container or a plain Node process.
+
+## 📑 Contents
+
+- [Screenshots](#-screenshots)
+- [Quick start](#-quick-start)
+- [Features](#-features)
+- [Holidays](#-holidays)
+- [Roles and permissions](#-roles-and-permissions)
+- [Configuration](#️-configuration)
+- [Deploying](#-deploying)
+- [Database and backups](#️-database-and-backups)
+- [API](#-api), [Slack](#-slack-setup), [MCP](#-mcp-setup)
+- [Troubleshooting](#-troubleshooting)
+- [Security checks](#️-security-checks)
+- [Contributing](#-contributing), [Security](#-security), [License](#-license)
+
+## 📸 Screenshots
+
+These come from a demo install with made-up data.
+
+| The tracker | Event history |
+|---|---|
+| ![A tracker showing 42 days since the last event, with lightning in the header](docs/images/tracker.png) | ![The history page listing past events with reasons and streak lengths](docs/images/history.png) |
+| **The gear menu** | **Count and reset settings** |
+| ![The gear menu home screen with quick actions and grouped sections](docs/images/menu.png) | ![Count & Reset settings: Days Since or Days Until, start date and the daily rollover time](docs/images/count-settings.png) |
+| **Header and background effects** | **Holiday mode (Christmas week)** |
+| ![The effects page with a live preview of the header effect](docs/images/effects.png) | ![Christmas lights and settling snow drawn in the Ocean Depths theme's colors](docs/images/holiday.png) |
+
+<p align="center"><img src="docs/images/phone.png" alt="The tracker on a phone" width="300"></p>
+
+## 🚀 Quick start
+
+You need **Node.js 22 or newer**. Nothing else: SQLite is built in, and the database is created and
+upgraded automatically.
+
+```bash
+git clone <this-repo-url> days-since && cd days-since
+npm install && npm install --prefix client
+npm run dev            # API on :3001, web page on :5173 (reloads as you edit)
+```
+
+On a brand-new database the server creates an `admin` account and prints a one-time password:
+
+```
+✓ Created admin user "admin". One-time password (shown only now): ...
+```
+
+1. Open `http://localhost:5173`, click the ⚙ gear and sign in as **`admin`**.
+2. Change the password straight away (gear → 🔐 My Account). Passwords are at least 14 characters. To pick
+   it yourself instead, set `ADMIN_INITIAL_PASSWORD` before the very first start.
+3. Make it yours from the gear menu: 📝 Title & Text, 🎨 Theme, ✨ Effects, 🎁 Holidays, links and
+   👥 Users. The data lives in `data/incidents.db`.
+
+To put it online, see [Deploying](#-deploying).
 
 ## ✨ Features
 
 ### Counting
 
-- **Days Since** (default): the count goes up every day at **6:00 AM** in your time zone, with a
-  longest-streak record and a progress bar toward beating it. **Change the time** in gear → Count &
-  Reset → *When the number changes* (any time of day, for every tracker); changing it never adds or skips a
-  day: if today's count-up already happened, the next one is tomorrow at the new time
+- **Days Since** (default): the count goes up once a day at the **rollover time** (6:00 AM in your time
+  zone unless you change it), with a longest-streak record and a progress bar toward beating it.
+- **Change the rollover time** in gear → Count & Reset → *When the number changes*. It applies to every
+  tracker and never adds or skips a day: if today's count-up already happened, the next one is tomorrow at
+  the new time.
 - **Days Until**: any tracker can count down to a date instead (an audit, a launch, a holiday), with a
-  label such as "SOC 2 Audit", a progress bar and the same daily rollover. On the day it celebrates;
-  afterwards it shows how long ago the date was. Switch back to Days Since at any time
-- **Start date**: say when the current streak began and the count is worked out from it; the record updates
-  when that streak ends
-- **Incident history** with reasons, 10 to a page (newest first). Open it from the gear menu, or just
-  **click the LAST INCIDENT box** on the tracker (anyone who can see the tracker can). Browse **All**, **By year** (each month shows
-  how many incidents it had) or **By month**; the arrows step to the next year or month that has incidents.
-  The most recent reset can be **undone** if it was logged by mistake
+  label such as "SOC 2 Audit" and a progress bar. On the day it celebrates; afterwards it shows how long
+  ago the date was. Switch back to Days Since at any time.
+- **Start date**: say when the current streak began and the count is worked out from it. The record
+  updates when that streak ends.
+- **History** with reasons, 10 to a page, newest first. Open it from the gear menu or by **clicking the
+  LAST INCIDENT (or LAST EVENT) box** on the tracker. Browse **All**, **By year** (each month shows its
+  count) or **By month**. The most recent reset can be **undone** if it was logged by mistake.
 
 ### Trackers and people
 
-- **Shared trackers** for every user (3 each by default, adjustable), each with its own page (`/t/<slug>`),
-  count mode, theme, holiday mode, effects, title style, links and public/private setting
-- **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view and
-  log incidents) or **Manager** (also edit it and manage its people and API keys). They can't create trackers
-- **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one
+- **Shared trackers** for every user (3 each by default, adjustable), each with its own page
+  (`/t/<slug>`), count mode, theme, holiday mode, effects, title style, links and public/private setting.
+- **People on a tracker**: its owner adds accounts that only work on that tracker, as a **Member** (view
+  and log) or **Manager** (also edit it and manage its people and API keys).
+- **All Trackers** view for admins: turn every tracker off at once, turn one off, or delete one.
 
 ### Look and feel
 
-- **Themes** (69) in Big Ten, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming, Terminal and Classic,
-  with optional **random rotation** on a timer. Text stays readable on every theme: any text color too close
-  to its background is lightened just enough to reach 5:1 contrast, keeping its hue
-- **Holidays**: 15 holidays (New Year's, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Earth
-  Day, Pride Month, Independence Day, Halloween, Día de los Muertos, Diwali, Thanksgiving, Hanukkah,
-  Christmas, Kwanzaa), each with its own theme and effect. Turn on **holiday mode** and, while a holiday is on, the
-  header effect switches to the holiday's (Christmas lights, jack-o'-lanterns, hearts…) **drawn in your
-  theme's colors**: your theme keeps its name and colors, so a maize-and-blue theme gets maize-and-blue
-  Christmas lights. Tick **Use holiday colors** to bring in the holiday's colors too, as much as you like:
-  **Subtle** (holiday accents), **Balanced** (default: your main color, holiday accents, a tinted
-  background), **Festive** (holiday colors lead) or **Holiday only**. Pick **which holidays to use**, and
-  **change when each one starts and stops** (Christmas runs all of December and Halloween all of October
-  unless you change them): the change is saved as days around the holiday, so it repeats every year, even
-  for holidays whose date moves. When two holidays share days, one shows; see
-  [Holiday rules](#-holiday-rules)
-- **Header effects** (55), animated behind the title:
+- **68 themes** in Big Ten, Sports, Nature, Spooky, Holiday, Cyberpunk, Retro Gaming, Terminal and Classic,
+  with optional **random rotation** on a timer. Text stays readable on every theme: any text color too
+  close to its background is lightened just enough to reach 5:1 contrast.
+- **Header effects**, animated behind the title, with three strengths, a live preview, and colors that
+  follow the theme:
   - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
-  - Weather builds up along the bottom of the header: snow (and Christmas snow) settles in mounds,
-    a blizzard drifts deeper downwind, hail heaps up, a sandstorm builds dunes and rain leaves
-    puddles. It stays low, and page backgrounds don't do it
   - Natural disasters: Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard
   - Spooky: Blood Drip, Toxic Slime, Haunted Night
   - Gaming: 8-Bit Loot, Synthwave Grid, Warp Speed
   - Sports: Football, Basketball, Soccer, Baseball, Hockey, Stadium, Race Day
   - Cyber: Glitch, Binary Rain, Radar Sweep, Packet Storm, Firewall
   - Calm and party: Fireflies, Bubbles, Cherry Blossoms, Autumn Leaves, Confetti, Fireworks
-  - Holidays: New Year's, Lanterns, Hearts, Shamrocks, Spring Eggs, Sprouts, Rainbow, Jack-o'-Lanterns,
-    Marigolds, Diyas, Harvest, Menorah, String Lights, Kinara (the menorah and kinara light one candle per
-    night of the holiday)
+  - Holidays: New Year's, Lanterns, Hearts, Shamrocks, Spring Eggs, Sprouts, Rainbow, Flags,
+    Jack-o'-Lanterns, Marigolds, Diyas, Harvest, Menorah, String Lights, Kinara (the menorah and kinara
+    light one candle per night)
   - Smart: **Match Theme** (each theme has an effect that suits it), **Streak Mood** (on fire at 0 days,
     fireworks after a month), **Holiday Calendar** (today's holiday, otherwise Match Theme), or None
-  - Three strengths, live preview while you choose, and colors that follow the theme
-- **Background effects**: the Matrix code rain (default, in the theme's main color) or any of 38 full-page
-  effects, Match Theme, Streak Mood, Holiday Calendar or none; set separately from the header
+- **Weather builds up** along the bottom of the header: snow settles in mounds, a blizzard drifts deeper
+  downwind, hail heaps up, a sandstorm builds dunes and rain leaves puddles. It stays low and only happens
+  in the header.
+- **Background effects**: the Matrix code rain (default, in the theme's main color), any of 39 full-page
+  effects, Match Theme, Streak Mood, Holiday Calendar or none. Set separately from the header.
 - **Title wording**: how the tracker name moves. **Match Effect** (default) picks a style that suits the
-  header effect, or choose one: Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
-  Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain. Words never break across lines on phones
+  header effect, or choose Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
+  Heartbeat, Shimmer, Chrome, Burning, Frozen, Haunted, Quake or Plain.
 - **Title icons**: the emoji beside the name follow the header effect (⚠️ for lightning, 🌋 for volcano,
-  🎄 for string lights…), or use the title's own emoji, or none
+  🎄 for string lights…), or use the title's own emoji, or none.
+- **Holiday mode**: 16 holidays, each with its own effect, drawn in your theme's colors. See
+  [Holidays](#-holidays).
 
 ### The menu
 
-- A **gear menu** for everyone. Visitors get history and links; signed-in people get settings by permission
-- A **home screen** with quick actions (History, Log incident) and sections grouped as Tracker, Look & Feel,
-  Content, Admin and Account. Each row shows its current value, e.g. "Matrix · random" or
-  "Days until · Mar 1, 2027"
-- **Search** (press `/`), one page per section with a Back button (Esc also goes back), tabs for the
-  effects and for each shared tracker (Details, Count, Look, Links, People, API), and a save bar that
-  appears only when something has changed. Rarely used reset tools sit in a collapsed Danger zone
+- A **gear menu** for everyone. Visitors get history and links; signed-in people get settings by
+  permission.
+- A **home screen** with quick actions (History, Log incident) and sections grouped as Tracker, Look &
+  Feel, Content, Admin and Account. Each row shows its current value, e.g. "Matrix · random".
+- **Search** (press `/`), one page per section with a Back button (Esc also goes back), and a save bar that
+  appears only when something has changed. Rarely used reset tools sit in a collapsed Danger zone.
+- Works on phones, tablets and desktops.
 
 ### Integrations
 
-- **Reset API keys** (admins, and a tracker's owner and managers for that tracker), a **Slack slash command**
-  (`/incident`) and an **MCP server** for AI assistants, each with its own list of who may reset. All three
-  report a countdown when a tracker is counting down
-- **SANS ISC threat level** (Infocon) shown on the counter (with `TRACKER_EDITION=security`)
-- A **security-events ticker** with its own name, speed and feed list
+- **API keys** for scripts and alerts (admins, and a tracker's owner and managers for that tracker), a
+  **Slack slash command** (`/incident`) and an **MCP server** for AI assistants, each with its own list of
+  who may reset. All three report a countdown when a tracker is counting down.
+- A **scrolling ticker** with its own name, speed and feed list. It ships with sample items: tips in the
+  general edition, security headlines in the security edition.
+- The **SANS ISC threat level** (Infocon) on the counter, in the security edition.
 
 ### Admin and security
 
-- **Permissions per account**: reset the counter, change settings, admin
-- **Built-in backups**: automatic and on-demand, with download, restore and a movable database location
-- **Export incidents** (gear → 📤 Export Incidents): download history as **CSV** (Excel, Numbers, Google Sheets)
-  or **JSON**, for every tracker or one, for all time, a year or a single month. Each row has the tracker,
-  UTC and local time, reason, who logged it and how long the streak before it lasted. Exports are recorded
-  in the Activity Log
-- **Security**: 14-character minimum passwords, bcrypt hashing, 30-day sessions that renew on each visit,
-  changing a password signs out other sessions, optional sign-in restriction by country
-- Footer text and a source-code link that only admins see
-- Works on phones, tablets and desktops
+- **Permissions per account**: reset the counter, change settings, admin.
+- **Built-in backups**: automatic and on demand, with download, restore and a movable database location.
+- **Export** history as **CSV** (Excel, Numbers, Google Sheets) or **JSON**, for every tracker or one, for
+  all time, a year or a month. Each row has the tracker, UTC and local time, reason, who logged it and how
+  long the streak before it lasted. Exports are recorded in the Activity Log.
+- **Sign-in safety**: 14-character minimum passwords, bcrypt hashing, 30-day sessions that renew on each
+  visit, changing a password signs out other sessions, and optional sign-in restriction by country.
+- Footer text and a source-code link that only admins see.
 
-## 🎄 Holiday rules
+## 🎄 Holidays
 
-Holidays only change the header (and, with **Use holiday colors**, the colors) when **holiday mode** is on.
-Each holiday shows for a range of days around its **actual day(s)**: the day itself, or several for holidays
-that last longer.
+Holidays only change the header (and, with **Use holiday colors**, the colors) when **holiday mode** is on
+(gear → 🎁 Holidays).
+
+- The holiday's effect is **drawn in your theme's colors**. Your theme keeps its name and colors, so a
+  blue-and-gold theme gets blue-and-gold Christmas lights.
+- Tick **Use holiday colors** to bring in the holiday's own colors too: **Subtle** (holiday accents),
+  **Balanced** (default: your main color, holiday accents, a tinted background), **Festive** (holiday
+  colors lead) or **Holiday only**.
+- Pick **which holidays to use**, and **change when each one starts and stops**.
+
+### When each holiday shows
+
+Each holiday shows for a range of days around its **actual day(s)**: the day itself, or several for
+holidays that last longer.
 
 | Holiday | Shows (default) | Actual day(s) |
 |---|---|---|
@@ -135,6 +184,7 @@ that last longer.
 | 🐣 Easter | 2 days before – the day | the day (moves) |
 | 🌍 Earth Day | Apr 22 | Apr 22 |
 | 🌈 Pride Month | Jun 1 – 30 | the whole month |
+| 🇺🇸 Flag Day (US) | Jun 14 | Jun 14 |
 | 🎆 Independence Day (US) | Jul 3 – 4 | Jul 4 |
 | 🎃 Halloween | **all of October** | Oct 31 |
 | 💀 Día de los Muertos | Nov 1 – 2 | Nov 1 – 2 |
@@ -144,42 +194,44 @@ that last longer.
 | 🎄 Christmas | **all of December** | Dec 25 |
 | 🕯️ Kwanzaa | Dec 26 – Jan 1 | all 7 days |
 
-You can change how many days each one shows before and after its main day (0–60) on the Holidays page;
-the change repeats every year, even for holidays whose date moves. Dates that move (Lunar New Year,
-Diwali, Hanukkah, Easter) are built in through 2030–2035.
+You can change how many days each one shows before and after its main day (0–60) on the Holidays page.
+The change repeats every year, even for holidays whose date moves. Easter is worked out for any year;
+the dates of Diwali and Hanukkah are built in through 2030, and Lunar New Year through 2035.
 
-**Only switched-on holidays count.** A holiday you've unchecked never shows, never wins or loses an overlap,
-and never joins in; the others behave as if it weren't there. So with Kwanzaa unchecked, Hanukkah shows
-all day on its nights, and with Hanukkah unchecked there's no menorah.
+### When holidays share days
 
-**When holidays share days**, only one shows. They're compared in this order:
+**Only switched-on holidays count.** A holiday you've unchecked never shows, never wins or loses an
+overlap, and never joins in. The others behave as if it weren't there.
+
+When two holidays share a day, only one shows. They're compared in this order:
 
 1. **Its actual day beats a lead-up day.** A holiday on its actual day(s) wins over one that's only
    counting down to (or just after) its day. If neither is on its actual day, the one closer to it wins.
 2. **The shorter one.** If both are on their actual days, the one with fewer actual days wins, so a
-   one-day holiday isn't hidden by a week-long one.
+   one-day holiday isn't hidden by a week- or month-long one.
 3. Then the shorter range, then the order in the table above.
 
-**Hanukkah wins at night over Kwanzaa.** When both are on, Kwanzaa shows during the day and Hanukkah
-from 5 PM to 6 AM (tracker time), since its candles are lit at night. A Hanukkah night lasts until 6 AM, so
-the candle count doesn't change at midnight.
+Two special cases for Hanukkah:
 
-**Hanukkah joins in.** On each of its eight nights its menorah is drawn alongside whatever holiday is
-showing, lit for that night (next to the kinara during Kwanzaa).
+- **It wins at night over Kwanzaa.** When both are on, Kwanzaa shows during the day and Hanukkah from 5 PM
+  to 6 AM (tracker time), since its candles are lit at night. These hours are fixed.
+- **It joins in.** On each of its eight nights its menorah is drawn alongside whatever holiday is showing,
+  lit for that night (next to the kinara during Kwanzaa).
 
 What this means with the defaults:
 
 | Days | Shows |
 |---|---|
+| June | Pride Month, except Flag Day on Jun 14 |
 | October | Halloween, except Diwali on its days when they overlap (e.g. Oct 27–30, 2027) |
-| December | Christmas, except Hanukkah's nights, Kwanzaa (Dec 26 – 30) and New Year's Eve |
+| December | Christmas, except during Hanukkah (all day), Kwanzaa (Dec 26 – 30) and New Year's Eve |
 | Dec 25 during Hanukkah | Christmas, with the lit menorah |
 | Dec 26 – 30 during Hanukkah | Kwanzaa by day (with the lit menorah), Hanukkah from 5 PM to 6 AM |
 | Dec 31 – Jan 1 | New Year's (with the menorah if it's still Hanukkah) |
 | Feb 13 – 14 if Lunar New Year is close | Each on its own day |
 
-The Holidays page shows which holiday is on now, and marks any others on that day as **also today**.
-To preview a date or time (e.g. `HOLIDAY_DATE=2027-12-26T20:00`), see `HOLIDAY_DATE` under [Settings and previews](#settings-and-previews).
+The Holidays page shows which holiday is on now, and marks any others on that day as **also today**. To
+preview a date and time, see [Previewing a holiday](#previewing-a-holiday).
 
 ## 👥 Roles and permissions
 
@@ -191,8 +243,8 @@ To preview a date or time (e.g. `HOLIDAY_DATE=2027-12-26T20:00`), see `HOLIDAY_D
 | Own trackers (create up to the limit, edit, reset, delete, people, API keys) | | ✅ | ✅ | ✅ | ✅ |
 | Change own password | | ✅ | ✅ | ✅ | ✅ |
 | Log an incident / undo the latest reset / set the start date on the main tracker | | | ✅ | | ✅ |
-| Main tracker title, count mode (since/until), theme, holidays, header and background effects, title wording and icons, rotation, ticker, feeds | | | | ✅ | ✅ |
-| Main tracker links, users, API keys, endpoints, database and backups, action log, clear record | | | | | ✅ |
+| Main tracker title, count mode, rollover time, theme, holidays, effects, title wording and icons, rotation, ticker, feeds | | | | ✅ | ✅ |
+| Main tracker links, users, API keys, endpoints, database and backups, Activity Log, clear record | | | | | ✅ |
 | All Trackers: turn trackers off, delete any tracker, set the trackers-per-person limit | | | | | ✅ |
 | See the footer text and source-code link | | | | | ✅ |
 
@@ -204,71 +256,123 @@ To preview a date or time (e.g. `HOLIDAY_DATE=2027-12-26T20:00`), see `HOLIDAY_D
 | Edit name, count mode, theme, holiday mode, effects, links, start date; API keys; add people and change their role | | ✅ | ✅ | ✅ |
 | Delete the tracker | | | ✅ | ✅ |
 
-Accounts made for one tracker can't create trackers, can't get site-wide rights and are deleted with the
-tracker. An API key stops working if whoever made it loses the right to manage that tracker's keys.
+- Accounts made for one tracker can't create trackers, can't get site-wide rights and are deleted with
+  the tracker.
+- An API key stops working if whoever made it loses the right to manage that tracker's keys.
+- A tracker that's **turned off** keeps its data. Its page says it's off; nobody can reset or edit it
+  (except admins editing), its API keys, Slack and MCP calls are refused, and no new trackers can be made
+  while all trackers are off. The main tracker is never affected.
 
-A tracker that's **turned off** keeps its data. Its page says it's off; nobody can reset or edit it (except
-admins editing), its API keys, Slack and MCP calls are refused, and no new trackers can be made while all
-trackers are off. The main tracker is never affected.
+## ⚙️ Configuration
 
-## 📦 Install
+Most settings live in the app (gear menu) and are saved in the database. Environment variables cover
+secrets, the server itself, and the starting values for a new install.
 
-### TL;DR setup
+**Secrets** (on Fly: `flyctl secrets set NAME=value`)
+
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET` | **Required in production.** Signs login sessions; the server refuses to start without it. Keep it the same between restarts or everyone is signed out |
+| `ADMIN_INITIAL_PASSWORD` | Password for the `admin` account made on the very first start (14+ characters). Not set = a random one is printed in the log. Ignored once an admin exists |
+| `SLACK_SIGNING_SECRET` | Your Slack app's signing secret; every Slack request is checked with it |
+
+**New-install defaults** (only used when the database is first created, or when a setting is blank)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TRACKER_EDITION` | general | `security` for the cybersecurity wording. See [Editions](#editions) |
+| `DEFAULT_THEME` | `Matrix` | Theme for a new install and for new trackers (any theme name from the Theme menu) |
+
+**Site details**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TRACKER_TIMEZONE` | `America/New_York` | IANA time zone the days roll over in, and that decides weekdays vs. weekends for uptime. The 📝 Title & Text time zone only changes how times are *shown* |
+| `FOOTER_TEXT` | none | Bottom-left footer text, shown only to signed-in admins |
+| `SOURCE_URL` | none | `https://` link to your copy of the source code, shown to admins in the footer |
+| `LOGIN_COUNTRIES` | anywhere | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed |
+| `TRACKER_URL` | `https://<app>.fly.dev` | Your custom domain, used by the wake-up workflow |
+
+**Slack and MCP**
+
+| Variable | Purpose |
+|---|---|
+| `SLACK_ALLOWED_USERS` | Comma-separated Slack member IDs allowed to reset from Slack. Not set = anyone in the workspace; everyone can check status and history |
+| `MCP_ALLOWED_USERS` | Comma-separated identities (e.g. emails) allowed to reset through MCP. Not set = MCP can't reset |
+| `MCP_USER_HEADER` | Header your MCP gateway puts the caller's identity in (default `X-User-Email`) |
+
+**Server, database and backups**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `NODE_ENV` | | `production` when running for real |
+| `PORT` | `3001` | Port the server listens on |
+| `DATABASE_PATH` | `./data/incidents.db` | Database file. Set = fixed (can't be changed in the app). Not set = the default, or whatever an admin picks in 🗄️ Database |
+| `CONFIG_DIR` | `./data` | Where a database location chosen in the app is remembered |
+| `BACKUP_DIR` | `backups` next to the database | Where backups are saved |
+| `BACKUP_EVERY_HOURS` | `24` | Hours between automatic backups (`0` turns them off) |
+| `BACKUP_KEEP` | `7` | How many automatic backups to keep |
+| `MAX_RESTORE_UPLOAD` | `200mb` | Largest database file accepted for restore by upload |
+| `FLY_APP_NAME` | set by Fly | Turns on the weekday keep-awake ping |
+| `HOLIDAY_DATE` | today | **Testing only.** `YYYY-MM-DD` (noon) or `YYYY-MM-DDTHH:MM`: holidays act as if it were then |
+
+### A sample `.env`
+
+Copy [.env.example](.env.example) to `.env` for local development and load it before starting:
 
 ```bash
-git clone <this-repo-url> days-since && cd days-since
-npm install && npm install --prefix client
-npm run dev
+cp .env.example .env
+set -a; source .env; set +a; npm run dev
 ```
 
-Open `http://localhost:5173`, sign in as **`admin`** with the one-time password printed in the terminal, and
-change it (gear → 🔐 My Account). That's it; the database is created for you.
+```bash
+JWT_SECRET=change-me-to-a-long-random-string
+TRACKER_EDITION=general
+TRACKER_TIMEZONE=America/Chicago
+DEFAULT_THEME=Ocean Depths
+FOOTER_TEXT=Powered by Example Team
+LOGIN_COUNTRIES=US,CA
+```
 
-To put it online, pick one:
+On Fly, secrets go in `flyctl secrets set` and the rest in the `[env]` section of `fly.toml`.
+
+### Editions
+
+`TRACKER_EDITION` sets the **starting** wording. It's read when the database is first created and to fill
+in any wording you've left blank, so set it before the first start.
+
+| | General (default) | `security` |
+|---|---|---|
+| Tracker name | Event Tracker | Incident Tracker |
+| Subtitle | Days Since & Days Until | Major Cyber Security Event |
+| What gets logged | event | incident |
+| Ticker | **Latest Updates**: tips | **Security Events Feed**: sample headlines |
+| SANS ISC threat level | hidden | shown |
+
+Every name can be changed later in 📝 Title & Text; a site that has saved its own wording keeps it.
+
+### Previewing a holiday
+
+To see a holiday without waiting for it, start the server with `HOLIDAY_DATE` and turn on holiday mode in
+gear → 🎁 Holidays:
+
+```bash
+HOLIDAY_DATE=2026-12-20 npm run dev          # Christmas week
+HOLIDAY_DATE=2027-12-26T20:00 npm run dev    # a Hanukkah night during Kwanzaa
+```
+
+## 🌍 Deploying
+
+Any host that runs Docker or Node 22 works. You need one secret (`JWT_SECRET`), a folder that survives
+restarts for the database, and HTTPS in front of it before you share the link.
 
 | Where | How |
 |---|---|
-| **Fly.io** (cheapest always-there option) | Follow [docs/DEPLOY.md](docs/DEPLOY.md): about 10 minutes, then every push to `main` deploys itself |
-| **Any server with Docker** | `docker build -t days-since .` then the `docker run` command below |
-| **Any server with Node 22** | `npm ci && npm ci --prefix client && npm run build`, then `NODE_ENV=production JWT_SECRET=... npm start` |
+| **Fly.io** | Follow [docs/DEPLOY.md](docs/DEPLOY.md): about 10 minutes, then every push to `main` deploys itself after the [security checks](#️-security-checks) pass |
+| **Any server with Docker** | [Docker](#docker), below |
+| **Any server with Node 22** | [Node](#node-no-docker), below |
 
-### What you need
-
-- **Node.js 22 or newer** (for running it yourself) or **Docker**
-- Nothing else: SQLite is built in, and the database file is created and upgraded automatically on start
-
-### Step by step (your own computer)
-
-1. **Get the code and install packages**
-
-   ```bash
-   git clone <this-repo-url> days-since
-   cd days-since
-   npm install                  # server packages
-   npm install --prefix client  # web page packages
-   ```
-
-2. **Start it**
-
-   ```bash
-   npm run dev                  # API on :3001, web page on :5173 (reloads as you edit)
-   ```
-
-3. **Sign in.** On a brand-new database the server creates an `admin` account and prints a one-time
-   password once:
-
-   ```
-   ✓ Created admin user "admin". One-time password (shown only now): ...
-   ```
-
-   Open `http://localhost:5173`, open the ⚙ gear, sign in, then change the password straight away
-   (gear → 🔐 My Account). To choose it yourself instead, set `ADMIN_INITIAL_PASSWORD` (14+ characters)
-   before the very first start.
-
-4. **Make it yours** from the gear menu: title (📝 Title & Text), theme (🎨), effects (✨), holidays (🎁),
-   links, and people (👥 Users). The data lives in `data/incidents.db`.
-
-### Running it for real (Docker)
+### Docker
 
 ```bash
 docker build -t days-since .
@@ -281,154 +385,75 @@ docker logs days-since   # the one-time admin password is here on the first star
 ```
 
 Open `http://<server>:3001`. Keep the `-v` volume: it holds the database and backups. Put it behind HTTPS
-(a reverse proxy such as Caddy or nginx, or your host's load balancer) before sharing the link.
+(a reverse proxy such as Caddy or nginx, or your host's load balancer).
 
-### Running it for real (Node, no Docker)
+### Node (no Docker)
 
 ```bash
 npm ci && npm ci --prefix client
-npm run build                                   # builds the web page into client/dist
-NODE_ENV=production JWT_SECRET="$(openssl rand -base64 32)" npm start   # serves everything on :3001
+npm run build                       # builds the web page into client/dist
+export JWT_SECRET="$(openssl rand -base64 32)"   # store it somewhere; it must not change
+NODE_ENV=production npm start       # serves everything on :3001
 ```
 
-Use a process manager (systemd, pm2) to keep it running, and keep the `data/` folder backed up or on
-persistent storage. `JWT_SECRET` must stay the same between restarts, or everyone gets signed out.
+Use a process manager (systemd, pm2) to keep it running, and keep the `data/` folder on persistent
+storage.
 
-### Settings and previews
+### Uptime on Fly.io
 
-Every setting is an environment variable (full list in [Configuration](#️-configuration)). To try some
-locally, copy `.env.example` to `.env`, edit it, and load it before starting:
+- **Monday–Friday** (in `TRACKER_TIMEZONE`): always on. The server pings its own Fly address once a minute
+  so it is never idle.
+- **Saturday–Sunday:** when nobody is using it, Fly **suspends** the machine. The next request, whether a
+  visitor, Slack or MCP, resumes it in a few hundred milliseconds. After a deploy the first request is a
+  normal cold start (a few seconds).
+- `.github/workflows/wake.yml` pings the site Monday at 12:00 AM, weekdays at 5:50 AM and daily at 6:02 AM
+  Eastern. Shift its times if you change `TRACKER_TIMEZONE` or the rollover time.
 
-```bash
-set -a; source .env; set +a; npm run dev
-```
+Day counts never depend on the machine being awake: a count catches up on any rollovers it missed the
+next time it's read.
 
-To see what a holiday looks like without waiting for it, start the server with `HOLIDAY_DATE` and turn on
-holiday mode in gear → 🎁 Holidays:
+### Your tracker's address
 
-```bash
-HOLIDAY_DATE=2026-12-20 npm run dev   # acts as if it were Christmas week
-```
+Wherever this README says `https://<your-tracker-host>`, use the address your copy runs at: your custom
+domain, or `https://<your-app>.fly.dev`. You rarely need to type it:
 
-## ⚙️ Configuration
-
-| Variable | Required | Purpose |
-|---|---|---|
-| `JWT_SECRET` | Yes in production | Signs login sessions. The server refuses to start in production without it. |
-| `NODE_ENV` | | `production` on Fly |
-| `PORT` | | API port (default `3001`) |
-| `SLACK_SIGNING_SECRET` | For Slack | Your Slack app's signing secret; every Slack request is verified with it |
-| `SLACK_ALLOWED_USERS` | | Optional comma-separated Slack user IDs allowed to reset from Slack (anyone can check status and history) |
-| `MCP_ALLOWED_USERS` | For MCP resets | Comma-separated identities (e.g. emails) allowed to reset through MCP. Not set = MCP can't reset. |
-| `MCP_USER_HEADER` | | Header your MCP gateway puts the caller's identity in (default `X-User-Email`) |
-| `ADMIN_INITIAL_PASSWORD` | | Password for the `admin` account created on the very first start. Not set = a random one is printed in the log. Ignored once an admin exists. |
-| `DEFAULT_THEME` | | Theme for a new install and for new trackers (default `Matrix`; any theme name from the Theme menu) |
-| `FOOTER_TEXT` | | Text in the bottom-left footer, shown only to signed-in admins, e.g. `Powered by Example Security Team` (default: none) |
-| `SOURCE_URL` | | `https://` link to your copy of the source code, shown in the footer to signed-in admins only (default: none) |
-| `LOGIN_COUNTRIES` | | ISO country codes allowed to sign in, e.g. `US` or `US,CA`. Looked up with ipapi.co; if the lookup fails the sign-in is allowed. Not set = anywhere. |
-| `TRACKER_URL` | | Your custom domain, used by the wake-up workflow (default `https://<app>.fly.dev`) |
-| `TRACKER_EDITION` | | Starting wording for a new install. Unset (default): general wording ("Event Tracker", "Days Since & Days Until", "Event", a **Latest Updates** feed of tips). `security`: cybersecurity wording ("Incident Tracker", "Major Cyber Security Event", a **Security Events Feed** of sample headlines, and the SANS ISC threat level). Everything can be renamed in the gear menu; a site that has saved its own wording keeps it |
-| `TRACKER_TIMEZONE` | | IANA time zone the days tick over in (at the rollover time, 6:00 AM by default), and that sets weekdays vs. weekends for uptime (default `America/New_York`) |
-| `DATABASE_PATH` | | Database file. Set = fixed (can't be changed in the app). Not set = `./data/incidents.db`, or whatever an admin picks in 🗄️ Database. |
-| `BACKUP_DIR` | | Where backups are saved (default: a `backups` folder next to the database) |
-| `BACKUP_EVERY_HOURS` | | Hours between automatic backups (default `24`; `0` turns them off) |
-| `BACKUP_KEEP` | | How many automatic backups to keep (default `7`) |
-| `CONFIG_DIR` | | Where the app saves a database location chosen in the app (default `./data`) |
-| `MAX_RESTORE_UPLOAD` | | Largest database file accepted for restore by upload (default `200mb`) |
-| `FLY_APP_NAME` | | Set by Fly automatically; enables the weekday keep-awake ping |
-| `HOLIDAY_DATE` | | For testing only: `YYYY-MM-DD` (noon) or `YYYY-MM-DDTHH:MM` makes holidays act as if it were then, to preview a holiday's theme and effects (default: today) |
-
-**Secrets** (`JWT_SECRET`, `SLACK_SIGNING_SECRET`, `ADMIN_INITIAL_PASSWORD`) go in `flyctl secrets set NAME=value`.
-**Site details** (`DEFAULT_THEME`, `FOOTER_TEXT`, `SOURCE_URL`, `LOGIN_COUNTRIES`, `TRACKER_URL`, `TRACKER_TIMEZONE`, the MCP and Slack lists) can go in the
-`[env]` section of `fly.toml`.
-
-## 🚀 Deployment (Fly.io)
-
-See **[docs/DEPLOY.md](docs/DEPLOY.md)** for a step-by-step first deploy. In short:
-
-- Once a `FLY_API_TOKEN` repository secret is set, every push to `main` deploys through GitHub Actions,
-  after the [security checks](#️-security-checks) pass. Without the secret the deploy job is skipped.
-- To deploy by hand: `flyctl deploy`.
-- The SQLite database lives on a Fly volume mounted at `/app/data`.
-
-### Uptime schedule
-
-- **Monday–Friday** (in `TRACKER_TIMEZONE`): always on. The server pings its own Fly address once a minute so it is
-  never idle.
-- **Saturday–Sunday:** when nobody is using it, Fly **suspends** the machine (its memory is saved). The
-  next request, whether a visitor, Slack or MCP, resumes it in a few hundred milliseconds, with no
-  separate wake-up call needed. After a deploy, or if Fly loses the snapshot, the first request does a
-  normal cold start instead (a few seconds).
-- `.github/workflows/wake.yml` pings the site Monday at 12:00 AM, weekdays at 5:50 AM, and daily at
-  6:02 AM. Its times are written for the default time zone and rollover; shift them if you change
-`TRACKER_TIMEZONE` or the rollover time (a sleeping machine still catches up as soon as someone visits).
-
-Day counts never depend on the machine being awake: every count catches up on the daily rollovers it
-missed the next time it is read.
-
-
-## 🔌 Endpoints
-
-Every endpoint lives on **your own tracker's address**. Wherever this README says
-`https://<your-tracker-host>`, use the address your copy runs at: your custom domain, or
-`https://<your-app>.fly.dev`. Nothing points at anyone else's server.
-
-You never have to build these by hand:
 - **🔌 Endpoints** (admin, in the gear menu) lists every machine endpoint with this site's real address
-  and a copy button. It also shows whether Slack and MCP are set up, without revealing any secrets.
-- When an admin creates a key in **🔑 API Tokens**, the box that shows the new key also gives you:
-  - the `curl` command for the reset API;
-  - the **Slack Request URL** with the key already in it;
-  - the **MCP URL and header** for your gateway.
+  and a copy button, and shows whether Slack and MCP are set up (without revealing secrets).
+- When you create an API key, the box that shows it also gives the `curl` command, the Slack Request URL
+  with the key in it, and the MCP URL and header.
 
-| Use | Method and path | Auth |
-|---|---|---|
-| Reset from a script or alert | `POST /api/v1/reset` | `X-API-Key` header |
-| Status | `GET /api/v1/status` | `X-API-Key` header |
-| Recent incidents | `GET /api/v1/history?limit=10` | `X-API-Key` header |
-| Slack slash command | `POST /api/v1/slack?key=dsli_...` | Key in the URL + Slack signature |
-| MCP server | `POST /api/v1/mcp` | `X-API-Key` or `Authorization: Bearer` |
-
-To point Slack or an MCP gateway at a different address (e.g. after adding a domain), paste the new
-address into the Slack command's Request URL or the gateway's server URL. The key stays the same.
+If the address changes (e.g. after adding a domain), paste the new one into the Slack command's Request
+URL or the gateway's server URL. The key stays the same.
 
 ## 🗄️ Database and backups
 
-Everything lives in one SQLite file. Admins manage it from **🗄️ Database** in the gear menu.
-
-**What the screen shows**
-- Where the file is, and whether that location is the default, chosen in the app, or fixed by
-  `DATABASE_PATH`.
-- Size, last write, SQLite version, journal mode, and row counts for every table.
+Everything lives in one SQLite file. Admins manage it from **🗄️ Database** in the gear menu, which shows
+where the file is (and whether that's the default, chosen in the app, or fixed by `DATABASE_PATH`), its
+size, last write, SQLite version and row counts.
 
 **Backups**
-- **Automatic:** every `BACKUP_EVERY_HOURS` (default 24). The newest `BACKUP_KEEP` (default 7) are kept; older automatic ones are deleted.
+- **Automatic:** every `BACKUP_EVERY_HOURS` (default 24). The newest `BACKUP_KEEP` (default 7) are kept.
   The check runs hourly, so a backup that was due while the machine was asleep happens when it wakes.
-- **Back up now** makes a manual backup at any time.
-- **⬇** downloads any backup as a `.db` file.
-- **Safety backups:** taken automatically before every restore or switch.
+- **Back up now** makes a manual backup; **⬇** downloads any backup as a `.db` file.
+- **Safety backups** are taken automatically before every restore or switch.
 - Manual and safety backups stay until you delete them (**✕**).
-- Backups are consistent snapshots (`VACUUM INTO`), so they're safe to take while the tracker is in use.
+- Backups are consistent snapshots (`VACUUM INTO`), safe to take while the tracker is in use.
 
 **Restore**
 - **↩** restores a saved backup. **Restore from a file** restores a `.db` you downloaded earlier.
-- The file is checked before anything changes: it must be a SQLite database, pass an integrity check,
-  contain the tracker's tables, and have at least one admin.
-- A safety backup of the current data is taken first, and older backups are upgraded automatically.
-- Restoring asks for your password and reloads the page. Everything goes back to that point in time:
-  trackers, history, users and settings.
+- The file is checked first: it must be a SQLite database, pass an integrity check, contain the tracker's
+  tables and have at least one admin. Older backups are upgraded automatically.
+- Restoring asks for your password and reloads the page. Trackers, history, users and settings all go
+  back to that point in time.
 
 **Changing where the database lives**
-- Type a file path on the server, then choose:
-  - **Move the current data to this new file:** copies everything there and uses it from now on. The old
-    file is left in place.
-  - **Use the tracker database already there:** switches to an existing tracker database. A safety backup
-    of the current one is taken first.
-- The choice is saved in `CONFIG_DIR/database.json` and survives restarts.
-- If `DATABASE_PATH` is set, the location is fixed and can only be changed there.
+- Type a file path on the server, then choose **Move the current data to this new file** (the old file is
+  left in place) or **Use the tracker database already there** (a safety backup is taken first).
+- The choice is saved in `CONFIG_DIR/database.json` and survives restarts. If `DATABASE_PATH` is set, the
+  location is fixed.
 - On Fly, only the volume (`/app/data`) survives a deploy. The screen warns you if you pick anything else.
 
-From the command line, a backup is just a file copy of a snapshot:
+From the command line on Fly, a backup is a file copy:
 
 ```bash
 flyctl ssh sftp get /app/data/backups/<backup-file>.db ./ -a <your-app>
@@ -451,12 +476,28 @@ accept `global` for the main tracker.
 
 **Errors** come back as `{"error": "..."}` with a 4xx/5xx status.
 
+**Examples with a session**
+
+```bash
+HOST=https://<your-tracker-host>
+TOKEN=$(curl -s -X POST $HOST/api/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"your-password"}' | jq -r .token)
+
+# Change the rollover time to 9:30 AM
+curl -X PUT $HOST/api/rollover -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"time":"09:30"}'
+
+# Download every tracker's history for 2026 as CSV
+curl "$HOST/api/admin/export/incidents?counter=all&format=csv&year=2026" \
+  -H "Authorization: Bearer $TOKEN" -o history-2026.csv
+```
+
 ### Machine API (API key)
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `POST` | `/api/v1/reset` | `{"reason": "..."}` | Resets the key's tracker to 0. One reset per minute per key. Sending the same reason as the latest reset within 10 minutes returns `duplicate: true` and doesn't reset again. |
-| `GET` | `/api/v1/status` | | `{tracker, days_since, longest_streak, last_reset_time, threat_level, count_mode}`, plus the countdown fields when counting down (Slack and MCP status then say how many days are left) |
+| `GET` | `/api/v1/status` | | `{tracker, days_since, longest_streak, last_reset_time, threat_level, count_mode}`, plus the countdown fields when counting down |
 | `GET` | `/api/v1/history?limit=10` | | `{tracker, incidents: [{id, reason, reset_at, streak_days}]}`, newest first (limit 1–50) |
 | `POST` | `/api/v1/mcp` | MCP JSON-RPC | MCP server; see [MCP setup](#-mcp-setup) |
 | `POST` | `/api/v1/slack?key=dsli_...` | Slack form post | Slack slash command; see [Slack setup](#-slack-setup) |
@@ -485,7 +526,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 |---|---|---|
 | `GET` | `/api/health` | `{ok, awakeWindow}` |
 | `GET` | `/api/global-counter` | Main tracker count, last reset, longest streak, plus `count_mode` and, when counting down, `target_date, target_label, days_until, days_past, countdown_total, target_status` (`ahead`, `today` or `passed`) |
-| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes` (holiday mode), `holiday_colors`, `holiday_blend`, `holiday_set` |
+| `GET` | `/api/global-settings` | Title, subtitle, incident type, links, ticker name and speed, timezone, theme rotation, `holiday` (today's, or null), `holiday_themes` (holiday mode), `holiday_colors`, `holiday_blend`, `holiday_set`, `edition` (`general` or `security`) and `defaults` (that edition's starting wording) |
 | `GET` | `/api/global-theme` | Active theme colors. During a holiday in holiday mode it adds `holiday`, `holiday_mode` and `holiday_colors`; with holiday colors on, the colors are blended (`holiday_blend`) and `holiday_theme` says from which theme. The name stays your theme's |
 | `GET` | `/api/holidays` | `{holiday_themes, holiday_blend, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
 | `GET` | `/api/themes` | All themes with category |
@@ -493,8 +534,8 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `GET` | `/api/counter/:id` | A tracker by id |
 | `GET` | `/api/counter/:id/history?page=1&year=2026&month=12` | 10 per page, newest first: `{entries, total, page, pages, per_page, year, month, periods: [{year, month, count}], latest_id, can_undo, can_clear_record, longest_streak}`. `year` and `month` are optional filters in the tracker's time zone; usernames only for signed-in users |
 | `GET` | `/api/counter/:id/feeds` | Ticker feed sources |
-| `GET` | `/api/security-events` | Latest events for the ticker |
-| `GET` | `/api/threat-level` | SANS ISC Infocon `{level, checkedAt}` (green/yellow/orange/red) |
+| `GET` | `/api/security-events` | Latest ticker items |
+| `GET` | `/api/threat-level` | SANS ISC Infocon `{level, checkedAt}` (green/yellow/orange/red); shown on the page in the security edition |
 | `GET` | `/api/user-ip` | Caller's IP as the server sees it |
 
 ### Session
@@ -545,8 +586,8 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
-| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
-| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
+| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
+| `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, flagday, july4, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `GET` | `/api/rollover` | When the day count goes up each day: `{time: "HH:MM", timezone}` | Anyone |
 | `PUT` | `/api/rollover` | `{time: "HH:MM"}` (24-hour) changes it for every tracker. Never adds or skips a day: if today's count-up already happened it next happens tomorrow at the new time | Settings permission |
 | `PUT` | `/api/global-links` | `{links: [{label, url}]}` (≤ 12, http/https only) | Admin |
@@ -589,7 +630,7 @@ Delete a tracker with `DELETE /api/counter/:id`.
 | `POST` | `/api/admin/reset-global-counter-action` | Reset permission; start fresh: count 0, no last reset, record cleared |
 | `POST` | `/api/admin/reset-to-midnight-action` | Reset permission; sets the last reset to 12:00 AM today |
 | `POST` | `/api/admin/reset-global-counter` | Admin; count 0 and last reset cleared (no history entry) |
-| `DELETE` | `/api/security-events` | Admin; clears the ticker events |
+| `DELETE` | `/api/security-events` | Admin; clears the ticker items |
 | `GET` | `/api/admin/integrations` | Admin; whether Slack and MCP are set up (no secrets) |
 
 ### Database (admin)
@@ -676,7 +717,7 @@ versions `2025-06-18`, `2025-03-26` and `2024-11-05`.
    request in `X-User-Email`. If your gateway uses a different header, set `MCP_USER_HEADER` to its name.
 4. **Choose who can reset.** Run:
    ```bash
-   flyctl secrets set MCP_ALLOWED_USERS=pat@example.edu,sam@example.edu
+   flyctl secrets set MCP_ALLOWED_USERS=pat@example.com,sam@example.com
    ```
    - Matching ignores case.
    - Everyone else who reaches the server through the gateway can still use `get_status` and
@@ -729,12 +770,14 @@ job scans the container that's actually running and rebuilds it when a fix is av
 
 | Check | What it does | Fails when |
 |---|---|---|
+| **Public/private boundary tests** | Private repo only: publishing and importing are tested on throwaway copies | A private file or string could leak into the public copy, or an import could run untrusted code |
 | **Build and start** | Installs everything, checks the server code, builds the web page, starts the server on an empty database and calls a few endpoints | The build breaks, the server doesn't start, or an admin route answers without sign-in |
+| **Docker image starts** | Builds the Docker image and starts it the way Fly does | The image doesn't build or the server inside it doesn't answer |
 | **Dependency audit** | `npm audit` for the server and the web page | A package has a **high** or **critical** known vulnerability |
 | **Private files stay private** | AI agent instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/` and similar) must never be in a public copy | Any such file is tracked in a public copy |
 | **Secret scan** | [gitleaks](https://github.com/gitleaks/gitleaks) over the **whole git history** (rules in [.gitleaks.toml](.gitleaks.toml)) | Anything that looks like a real key, token or password is committed |
 | **CodeQL** | GitHub's code analysis for JavaScript (`security-extended` queries) | Runs on **public** repositories only (free there; private ones need a paid plan). Findings appear under Security → Code scanning |
-| **Daily container scan** | [.github/workflows/container.yml](.github/workflows/container.yml): [Trivy](https://github.com/aquasecurity/trivy) scans the image the Fly app is running, every day at 3:30 AM Eastern | See below |
+| **Daily container scan** | [.github/workflows/container.yml](.github/workflows/container.yml): [Trivy](https://github.com/aquasecurity/trivy) scans the image the Fly app is running, every day at 3:30 AM Eastern (4:30 AM in summer) | See below |
 | **Dependabot** | [.github/dependabot.yml](.github/dependabot.yml): checks **daily** and opens a pull request for package and Action updates | Never fails; it proposes updates |
 
 **Daily container scan and rebuild**

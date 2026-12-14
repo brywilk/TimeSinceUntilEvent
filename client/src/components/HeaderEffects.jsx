@@ -63,7 +63,7 @@ export const DEFAULT_BACKGROUND = 'matrix';
 const BG_IDS = ['rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami', 'tornado', 'volcano',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary', 'network', 'firewall',
   'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks',
-  'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'pumpkins', 'marigolds', 'harvest', 'lights'];
+  'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins', 'marigolds', 'harvest', 'lights'];
 const BG_LABELS = { firewall: 'Embers', binary: 'Binary Columns', stadium: 'Spotlights' };
 export const BACKGROUND_EFFECTS = [
   { id: 'matrix', label: 'Matrix Code', group: 'Classic', hint: 'Falling code in the theme color' },

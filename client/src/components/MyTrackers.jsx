@@ -8,7 +8,7 @@ import EffectPicker from './EffectPicker';
 import CountModePanel from './CountModePanel';
 import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
-import { getDefaultTheme } from '../siteConfig';
+import { getDefaultTheme, say } from '../siteConfig';
 
 const MAX_LINKS = 3;
 const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
@@ -67,7 +67,7 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
   };
 
   const reset = async () => {
-    const reason = prompt(`Log an incident on "${tracker.name}"? Describe what happened:`);
+    const reason = prompt(say(`Log an incident on "${tracker.name}"? Describe what happened:`));
     if (reason === null) return;
     try {
       await axios.post(`/api/counter/${tracker.id}/reset`, { reason: reason.trim() || 'No reason provided' });
@@ -92,10 +92,10 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
   if (!canEdit) {
     return (
       <div className="tracker-editor">
-        <p className="api-hint">You're a member of this tracker: you can view it and log incidents. Its owner or a manager changes its settings.</p>
+        <p className="api-hint">You're a member of this tracker: you can view it and log {say('incidents')}. Its owner or a manager changes its settings.</p>
         {off ? <p className="off-note">⏸ {tracker.disabled_reason}</p> : (
           <div className="tracker-actions">
-            <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>
+            <button className="reset-btn danger" onClick={reset}>🚨 {say('LOG INCIDENT')}</button>
           </div>
         )}
       </div>
@@ -159,10 +159,10 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
         <>
           <CountModePanel counterId={tracker.id} current={tracker} fallbackLabel={tracker.incident_type} onSaved={onSaved} flash={flash} fail={fail} />
           {countingDown ? (
-            <p className="api-hint">Logging incidents and the start date apply when counting days since.</p>
+            <p className="api-hint">{say('Logging incidents and the start date apply when counting days since.')}</p>
           ) : (
             <>
-              {!off && <button className="reset-btn danger" onClick={reset}>🚨 LOG INCIDENT</button>}
+              {!off && <button className="reset-btn danger" onClick={reset}>🚨 {say('LOG INCIDENT')}</button>}
               <StartDatePanel counterId={tracker.id} name={`"${tracker.name}"`} onDone={onSaved} flash={flash} fail={fail} />
             </>
           )}
@@ -299,7 +299,7 @@ export default function MyTrackers({ themes, user, flash, fail }) {
           <div className="tracker-row">
             {t.count_mode === 'until'
               ? <div className="tracker-days countdown" title="Days until the target date">{t.target_status === 'passed' ? t.days_past : t.days_until}</div>
-              : <div className="tracker-days" title="Days since last incident">{t.days_since}</div>}
+              : <div className="tracker-days" title={say('Days since last incident')}>{t.days_since}</div>}
             <div className="tracker-meta">
               <div className="tracker-name">
                 <span className="tracker-name-text" title={t.name}>{t.name}</span>

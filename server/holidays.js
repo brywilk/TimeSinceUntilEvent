@@ -29,6 +29,7 @@ export const HOLIDAYS = [
   { id: 'valentine', name: "Valentine's Day", emoji: '💘', theme: 'Valentine', effect: 'hearts', anchor: (y) => day(y, 2, 14), before: 1, after: 0 },
   { id: 'stpatrick', name: "St. Patrick's Day", emoji: '☘️', theme: 'Lucky Clover', effect: 'shamrocks', anchor: (y) => day(y, 3, 17), before: 1, after: 0 },
   { id: 'earthday', name: 'Earth Day', emoji: '🌍', theme: 'Earth Day', effect: 'sprouts', anchor: (y) => day(y, 4, 22), before: 0, after: 0 },
+  { id: 'flagday', name: 'Flag Day (US)', emoji: '🇺🇸', theme: 'Independence', effect: 'flags', anchor: (y) => day(y, 6, 14), before: 0, after: 0 },
   { id: 'july4', name: 'Independence Day (US)', emoji: '🎆', theme: 'Independence', effect: 'fireworks', anchor: (y) => day(y, 7, 4), before: 1, after: 0 },
   { id: 'muertos', name: 'Día de los Muertos', emoji: '💀', theme: 'Día de los Muertos', effect: 'marigolds', anchor: (y) => day(y, 11, 1), before: 0, after: 1, len: 2 },
   { id: 'halloween', name: 'Halloween', emoji: '🎃', theme: 'Halloween', effect: 'pumpkins', anchor: (y) => day(y, 10, 31), before: 30, after: 0 },   // all of October
