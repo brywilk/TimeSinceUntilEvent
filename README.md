@@ -59,12 +59,8 @@ tools, Slack or an AI assistant.
   background), **Festive** (holiday colors lead) or **Holiday only**. Pick **which holidays to use**, and
   **change when each one starts and stops** (Christmas runs all of December and Halloween all of October
   unless you change them): the change is saved as days around the holiday, so it repeats every year, even
-  for holidays whose date moves. Dates that move each year (Lunar New Year, Diwali, Hanukkah) are built in
-  through 2030–2035. **When holidays share days**, a holiday on its actual day (or days, like Hanukkah's
-  eight nights) beats one that's only counting down to it, and if both are on their actual days the
-  shorter one shows. So Diwali shows inside Halloween month, and Hanukkah, Kwanzaa and New Year's inside
-  Christmas month. Hanukkah's menorah always joins in on its eight nights, lit for the night, even when
-  Christmas Day, Kwanzaa or New Year's is the one showing. The Holidays page says which others are on too
+  for holidays whose date moves. When two holidays share days, one shows; see
+  [Holiday rules](#-holiday-rules)
 - **Header effects** (55), animated behind the title:
   - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
   - Natural disasters: Earthquake, Tornado, Volcano, Meteor Shower, Tsunami, Sandstorm, Hailstorm, Blizzard
@@ -117,6 +113,59 @@ tools, Slack or an AI assistant.
   changing a password signs out other sessions, optional sign-in restriction by country
 - Footer text and a source-code link that only admins see
 - Works on phones, tablets and desktops
+
+## 🎄 Holiday rules
+
+Holidays only change the header (and, with **Use holiday colors**, the colors) when **holiday mode** is on.
+Each holiday shows for a range of days around its **actual day(s)**: the day itself, or several for holidays
+that last longer.
+
+| Holiday | Shows (default) | Actual day(s) |
+|---|---|---|
+| 🥂 New Year's | Dec 31 – Jan 1 | Dec 31 – Jan 1 |
+| 🏮 Lunar New Year | 1 day before – 2 after | the day (moves) |
+| 💘 Valentine's Day | Feb 13 – 14 | Feb 14 |
+| ☘️ St. Patrick's Day | Mar 16 – 17 | Mar 17 |
+| 🐣 Easter | 2 days before – the day | the day (moves) |
+| 🌍 Earth Day | Apr 22 | Apr 22 |
+| 🌈 Pride Month | Jun 1 – 30 | the whole month |
+| 🎆 Independence Day (US) | Jul 3 – 4 | Jul 4 |
+| 🎃 Halloween | **all of October** | Oct 31 |
+| 💀 Día de los Muertos | Nov 1 – 2 | Nov 1 – 2 |
+| 🪔 Diwali | 2 days before – 2 after | the day (moves) |
+| 🦃 Thanksgiving (US) | 3 days before – 1 after | the 4th Thursday of November |
+| 🕎 Hanukkah | its 8 nights, plus the morning after | the 8 nights (moves) |
+| 🎄 Christmas | **all of December** | Dec 25 |
+| 🕯️ Kwanzaa | Dec 26 – Jan 1 | all 7 days |
+
+You can change how many days each one shows before and after its main day (0–60) on the Holidays page;
+the change repeats every year, even for holidays whose date moves. Dates that move (Lunar New Year,
+Diwali, Hanukkah, Easter) are built in through 2030–2035.
+
+**When holidays share days**, only one shows. They're compared in this order:
+
+1. **Its actual day beats a lead-up day.** A holiday on its actual day(s) wins over one that's only
+   counting down to (or just after) its day. If neither is on its actual day, the one closer to it wins.
+2. **The shorter one.** If both are on their actual days, the one with fewer actual days wins, so a
+   one-day holiday isn't hidden by a week-long one.
+3. Then the shorter range, then the order in the table above.
+
+**Hanukkah joins in.** On each of its eight nights its menorah is drawn alongside whatever holiday is
+showing, lit for that night (next to the kinara during Kwanzaa).
+
+What this means with the defaults:
+
+| Days | Shows |
+|---|---|
+| October | Halloween, except Diwali on its days when they overlap (e.g. Oct 27–30, 2027) |
+| December | Christmas, except Hanukkah's nights, Kwanzaa (Dec 26 – 30) and New Year's Eve |
+| Dec 25 during Hanukkah | Christmas, with the lit menorah |
+| Dec 26 – 30 during Hanukkah | Kwanzaa, with the lit menorah |
+| Dec 31 – Jan 1 | New Year's (with the menorah if it's still Hanukkah) |
+| Feb 13 – 14 if Lunar New Year is close | Each on its own day |
+
+The Holidays page shows which holiday is on now, and marks any others on that day as **also today**.
+To preview a date, see `HOLIDAY_DATE` under [Settings and previews](#settings-and-previews).
 
 ## 👥 Roles and permissions
 
