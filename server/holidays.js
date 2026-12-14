@@ -34,7 +34,7 @@ export const HOLIDAYS = [
   { id: 'halloween', name: 'Halloween', emoji: '🎃', theme: 'Halloween', effect: 'pumpkins', anchor: (y) => day(y, 10, 31), before: 30, after: 0 },   // all of October
   { id: 'thanksgiving', name: 'Thanksgiving (US)', emoji: '🦃', theme: 'Thanksgiving', effect: 'harvest', anchor: (y) => nthWeekday(y, 11, 4, 4), before: 3, after: 1 },
   { id: 'christmas', name: 'Christmas', emoji: '🎄', theme: 'Winter Holiday', effect: 'lights', anchor: (y) => day(y, 12, 25), before: 24, after: 6 },     // all of December
-  { id: 'hanukkah', name: 'Hanukkah', emoji: '🕎', theme: 'Hanukkah', effect: 'menorah', anchor: (y) => fromTable(HANUKKAH, y), before: 0, after: 8, len: 8, moves: true },
+  { id: 'hanukkah', name: 'Hanukkah', emoji: '🕎', theme: 'Hanukkah', effect: 'menorah', anchor: (y) => fromTable(HANUKKAH, y), before: 0, after: 8, len: 8, joins: true, moves: true },  // its menorah joins any holiday showing on its nights
   { id: 'diwali', name: 'Diwali', emoji: '🪔', theme: 'Diwali', effect: 'diyas', anchor: (y) => fromTable(DIWALI, y), before: 2, after: 2, moves: true },
   { id: 'lunar', name: 'Lunar New Year', emoji: '🏮', theme: 'Lunar New Year', effect: 'lanterns', anchor: (y) => fromTable(LUNAR_NEW_YEAR, y), before: 1, after: 2, moves: true },
   { id: 'easter', name: 'Easter', emoji: '🐣', theme: 'Spring Bloom', effect: 'eggs', anchor: (y) => easter(y), before: 2, after: 0, moves: true },
@@ -108,7 +108,7 @@ function holidaysOn(enabledIds, today, dates) {
     if (!o || today < o.r[0] || today > o.r[1]) return;
     const [c0, c1] = coreOf(h, o.anchor);
     const distance = today < c0 ? Math.round((c0 - today) / DAY_MS) : today > c1 ? Math.round((today - c1) / DAY_MS) : 0;
-    on.push({ h, o, rank: [distance, Math.round((c1 - c0) / DAY_MS), Math.round((o.r[1] - o.r[0]) / DAY_MS), order] });
+    on.push({ h, o, distance, rank: [distance, Math.round((c1 - c0) / DAY_MS), Math.round((o.r[1] - o.r[0]) / DAY_MS), order] });
   });
   return on.sort((a, b) => { for (let i = 0; i < 4; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i]; return 0; });
 }
@@ -120,6 +120,9 @@ export function currentHoliday(enabledIds = HOLIDAY_IDS, now = new Date(), dates
   if (!best) return null;
   const out = shape(best.h, best.o, today);
   if (rest.length) out.also = rest.map(x => ({ id: x.h.id, name: x.h.name, emoji: x.h.emoji }));
+  // Holidays that join in on their actual days even when another is showing (Hanukkah's menorah, lit for the night)
+  const joined = rest.filter(x => x.h.joins && x.distance === 0).map(x => ({ id: x.h.id, effect: x.h.effect, day: shape(x.h, x.o, today).day }));
+  if (joined.length) out.joined = joined;
   return out;
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import './HeaderEffects.css';
-import { HOLIDAY_ENGINE, HOLIDAY_EFFECT_LIST } from './HolidayEffects';
+import { HOLIDAY_ENGINE, HOLIDAY_EFFECT_LIST, drawJoined } from './HolidayEffects';
 export { setHolidayDay, setHolidayTint } from './HolidayEffects';
 
 // Animated backdrops for the title bar. Lightning (the default) is drawn by ElectricBolts;
@@ -1229,6 +1229,7 @@ export default function HeaderEffect({ effect, level = 'normal', className = '' 
         for (const p of parts) def.draw(ctx, p, colors, state, t, w, h);
       }
       def.after?.(ctx, w, h, t, colors, state, dt);
+      if (HOLIDAY_ENGINE[effect]) drawJoined(ctx, w, h, t, effect);
     };
     raf = requestAnimationFrame(frame);
 

@@ -20,8 +20,25 @@ function rgba(color, a) {
 
 // Which night/day of the holiday it is (the menorah and kinara light that many candles)
 let holidayNow = null;
-export const setHolidayDay = (holiday) => { holidayNow = holiday?.id && holiday.day > 0 ? { id: holiday.id, day: holiday.day } : null; };
-const dayOf = (id) => (holidayNow?.id === id ? holidayNow.day : null);
+let joinedNow = [];
+export const setHolidayDay = (holiday) => {
+  holidayNow = holiday?.id && holiday.day > 0 ? { id: holiday.id, day: holiday.day } : null;
+  joinedNow = Array.isArray(holiday?.joined) ? holiday.joined.filter(j => j.day > 0) : [];
+};
+const dayOf = (id) => (holidayNow?.id === id ? holidayNow.day : joinedNow.find(j => j.id === id)?.day ?? null);
+
+// A holiday sharing today that joins in (Hanukkah during Christmas, Kwanzaa or New Year's): its menorah is
+// drawn too, lit for the night, beside the showing holiday's effect. Called after every holiday effect draws.
+export function drawJoined(ctx, w, h, t, effect) {
+  for (const j of joinedNow) {
+    if (j.effect !== 'menorah' || effect === 'menorah') continue;
+    const lit = Math.min(8, j.day);
+    const size = Math.min(h * 0.55, 70);
+    // Next to the kinara when it's Kwanzaa too, otherwise at the sides
+    const spots = effect === 'kinara' ? (w < 520 ? [w * 0.9] : [w * 0.2, w * 0.8]) : (w < 520 ? [w * 0.1] : [w * 0.09, w * 0.91]);
+    for (const cx of spots) drawMenorah(ctx, cx, h - 4, size, lit, t);
+  }
+}
 
 // Theme-colored mode
 let tint = false;

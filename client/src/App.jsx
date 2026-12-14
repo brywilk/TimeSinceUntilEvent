@@ -229,7 +229,7 @@ function App() {
 
   // Today's holiday (for the Holiday Calendar effect, and the candles on the menorah and kinara)
   const holiday = publicTracker ? publicTracker.holiday : siteHoliday;
-  useEffect(() => { setHolidayDay(holiday); }, [holiday?.id, holiday?.day]);
+  useEffect(() => { setHolidayDay(holiday); }, [holiday?.id, holiday?.day, JSON.stringify(holiday?.joined || null)]);
   // Holiday mode: during a holiday the header effect becomes the holiday's. The theme stays unless
   // "Use holiday colors" is on; without it the holiday effects are drawn in the theme's colors.
   const holidayMode = !!holiday && (publicTracker ? !!publicTracker.holiday_theme_active : holidayFlags.mode);
