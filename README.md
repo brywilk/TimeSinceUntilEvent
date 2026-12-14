@@ -42,6 +42,16 @@ These come from a demo install with made-up data.
 | ![The gear menu home screen with quick actions and grouped sections](docs/images/menu.png) | ![Count & Reset settings: Days Since or Days Until, start date and the daily rollover time](docs/images/count-settings.png) |
 | **Header and background effects** | **Holiday mode (Christmas week)** |
 | ![The effects page with a live preview of the header effect](docs/images/effects.png) | ![Christmas lights and settling snow drawn in the Ocean Depths theme's colors](docs/images/holiday.png) |
+| **Flag Day (Jun 14)** | |
+| ![Flag Day: red, white and blue bunting with little waving flags](docs/images/flagday.png) | |
+
+**Big Ten and Sports themes**, with the Football and Basketball effects, counting up and counting down:
+
+| Big Ten theme, Football, counting up | Big Ten theme, Basketball, counting down |
+|---|---|
+| ![A gold-and-navy themed tracker with footballs, 17 days since the last turnover](docs/images/bigten-football.png) | ![A red-and-gray themed tracker with a hoop, 23 days until tip-off](docs/images/bigten-basketball.png) |
+| **Gridiron (Sports), Football, counting down** | **Hardwood (Sports), Basketball, counting up** |
+| ![A green field-themed tracker with footballs, 9 days until the season opener](docs/images/sports-football.png) | ![An orange court-themed tracker with a hoop, 17 days since a missed free throw](docs/images/sports-basketball.png) |
 
 <p align="center"><img src="docs/images/phone.png" alt="The tracker on a phone" width="300"></p>
 
