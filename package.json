@@ -24,7 +24,7 @@
     "sqlite3": "^6.0.1"
   },
   "devDependencies": {
-    "concurrently": "^8.2.1"
+    "concurrently": "^10.1.0"
   },
   "overrides": {
     "tar": "^8.1.8"
