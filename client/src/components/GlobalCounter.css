@@ -236,6 +236,22 @@
   color: inherit;
 }
 
+/* The last incident opens the incident history */
+.stat-tile-link {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.stat-tile-link:hover, .stat-tile-link:focus-visible {
+  border-color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  outline: none;
+}
+.stat-more { margin-left: 8px; opacity: 0; transition: opacity 0.15s; color: var(--accent-color); }
+.stat-tile-link:hover .stat-more, .stat-tile-link:focus-visible .stat-more { opacity: 1; }
+@media (hover: none) { .stat-more { opacity: 0.8; } }
+
 .stat-label {
   font-size: 0.68em;
   letter-spacing: 2px;

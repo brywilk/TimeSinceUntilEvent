@@ -36,7 +36,8 @@ export default function GlobalCounter({
   incidentType,
   incidentFontSize,
   timezone,
-  onData
+  onData,
+  onOpenHistory
 }) {
   const [counter, setCounter] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -117,10 +118,18 @@ export default function GlobalCounter({
       </div>
 
       <div className="stat-tiles">
-        <div className="stat-tile">
-          <span className="stat-label">LAST INCIDENT</span>
-          <span className="stat-value">{lastReset || 'NEVER'}</span>
-        </div>
+        {/* Click the last incident to see it and the ones before it */}
+        {lastReset && onOpenHistory ? (
+          <button type="button" className="stat-tile stat-tile-link" onClick={onOpenHistory} title="See this incident and past ones">
+            <span className="stat-label">LAST INCIDENT <span className="stat-more" aria-hidden="true">HISTORY ›</span></span>
+            <span className="stat-value">{lastReset}</span>
+          </button>
+        ) : (
+          <div className="stat-tile">
+            <span className="stat-label">LAST INCIDENT</span>
+            <span className="stat-value">{lastReset || 'NEVER'}</span>
+          </div>
+        )}
         <ThreatTile level={threatLevel} />
       </div>
     </div>

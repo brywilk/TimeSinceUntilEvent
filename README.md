@@ -32,7 +32,8 @@ tools, Slack or an AI assistant.
   afterwards it shows how long ago the date was. Switch back to Days Since at any time
 - **Start date**: say when the current streak began and the count is worked out from it; the record updates
   when that streak ends
-- **Incident history** with reasons, 10 to a page (newest first). Browse **All**, **By year** (each month shows
+- **Incident history** with reasons, 10 to a page (newest first). Open it from the gear menu, or just
+  **click the LAST INCIDENT box** on the tracker (anyone who can see the tracker can). Browse **All**, **By year** (each month shows
   how many incidents it had) or **By month**; the arrows step to the next year or month that has incidents.
   The most recent reset can be **undone** if it was logged by mistake
 

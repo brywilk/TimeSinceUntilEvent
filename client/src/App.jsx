@@ -356,6 +356,7 @@ function App() {
               incidentType={view.incident}
               incidentFontSize={incidentFontSize}
               timezone={timezone}
+              onOpenHistory={openHistory}
             />
             </>
           )}
