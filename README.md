@@ -69,6 +69,16 @@ These come from a demo install with made-up data.
 | **Canada** | **China, counting down** |
 | ![The Canada theme: waving Canadian flags and maple leaves, 17 days since the last event](docs/images/place-canada.png) | ![The China theme: waving Chinese flags with lanterns and dragons, 56 days until the Spring Festival](docs/images/place-china.png) |
 
+<details>
+<summary>All 100 country flags, as the Place Flag effect draws them</summary>
+
+![The 100 country flags in ranking order, from Switzerland to Angola](docs/images/flags.png)
+</details>
+
+**Choosing a theme**: search, a chip for each group, regions for the states and countries, and the ranking order for countries:
+
+![The theme chooser in the menu: a search box, group chips, region chips and country tiles with their flags, sorted by rank](docs/images/theme-picker.png)
+
 <p align="center"><img src="docs/images/phone.png" alt="The tracker on a phone" width="300"></p>
 
 ## 🚀 Quick start
@@ -127,21 +137,27 @@ To put it online, see [Deploying](#-deploying).
 
 ### Look and feel
 
-- **133 themes** in Big Ten, Sports, Nature, Spooky, Holiday, Fun & Travel, US States, Countries, Cyberpunk,
-  Retro Gaming, Terminal and Classic, with optional **random rotation** on a timer. Text stays readable on every theme: any text color too
+- **229 themes** in Big Ten, Sports, Nature, Spooky, Holiday, Fun & Travel, US States, Countries, Cyberpunk,
+  Retro Gaming, Terminal and Classic, with optional **random rotation** on a timer (from all themes, one group,
+  or everything but the states and countries). Text stays readable on every theme: any text color too
   close to its background is lightened just enough to reach 5:1 contrast.
 - **Fun & Travel themes**, with effects to match: Big Top (circus), Carnival Night, Cotton Candy,
   Tropical Getaway (vacation), Sunset Cruise, Road Trip, Campfire, Ski Lodge, Pirate Cove and Space Camp. Handy for counting down
   to a trip, a show or a break.
-- **US States and Countries**: a theme for each of the 50 states and for countries (see the note below),
+- **An easy theme chooser** (in the menu, and for each tracker): search by name, group or region; a chip for
+  each group with its count; the states by region (Northeast, Midwest, South, West) and the countries by
+  region (Europe, Asia, Middle East, Africa, Americas, Oceania) or by rank; a flag on every state and country
+  tile; your recently used themes; and 🎲 to pick one of the themes showing at random.
+- **US States and Countries**: a theme for each of the 50 states and the top 100 countries (see the note below),
   colored from its flag. Match Theme gives them **Place Flag**: the place's flag waving in the header, its
   own title icons (🤠 🌵 for Texas, 🇯🇵 🗻 for Japan) and its fun things drifting through.
 
   > **Where the country list comes from:** countries follow the
   > [U.S. News & World Report Best Countries ranking](https://www.usnews.com/news/best-countries/rankings).
-  > This copy includes the United States, Japan, Canada and China so far; the rest of the ranking is being
-  > added. Colors and flags are drawn from each country's flag; inclusion isn't an endorsement of the
-  > ranking.
+  > The 100 country themes are its top 100, in its order (the chooser can sort by it). Colors come from
+  > each country's flag. The flags are simplified (shapes and colors, without fine detail or writing).
+  > Inclusion isn't an endorsement of the ranking. Georgia the country is "Georgia (Country)", so it
+  > doesn't clash with the state.
 - **Header effects**, animated behind the title, with three strengths, a live preview, and colors that
   follow the theme:
   - Weather: Lightning (default), Thunderstorm, Rain, Snow, Aurora
@@ -586,6 +602,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `GET` | `/api/global-theme` | Active theme colors. During a holiday in holiday mode it adds `holiday`, `holiday_mode` and `holiday_colors`; with holiday colors on, the colors are blended (`holiday_blend`) and `holiday_theme` says from which theme. The name stays your theme's |
 | `GET` | `/api/holidays` | `{holiday_themes, holiday_blend, enabled, current, holidays}`: every holiday with its current or next dates, soonest first |
 | `GET` | `/api/themes` | All themes with category |
+| `GET` | `/api/places` | Each US state and country theme's flag, title icons, fun things, `region` and (countries) `rank`, by theme name |
 | `GET` | `/api/t/:slug` | A shared tracker (private ones only for its people and admins), with its effects, title style, `holiday`, `holiday_themes`, `holiday_blend`, `holiday_theme_active` and the same count fields as above. While a holiday is showing, its `theme` is the blended one and `base_theme` names the tracker's own |
 | `GET` | `/api/counter/:id` | A tracker by id |
 | `GET` | `/api/counter/:id/history?page=1&year=2026&month=12` | 10 per page, newest first: `{entries, total, page, pages, per_page, year, month, periods: [{year, month, count}], latest_id, can_undo, can_clear_record, longest_streak}`. `year` and `month` are optional filters in the tracker's time zone; usernames only for signed-in users |
@@ -641,7 +658,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 |---|---|---|---|
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
-| `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all` or a theme category | Settings permission |
+| `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all`, `no-places` (everything but the US States and Countries groups) or a theme category | Settings permission |
 | `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, circus, beach, pirates, rockets, place, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, circus, beach, pirates, rockets, place, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
 | `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, flagday, july4, indigenous, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `GET` | `/api/rollover` | When the day count goes up each day: `{time: "HH:MM", timezone}` | Anyone |

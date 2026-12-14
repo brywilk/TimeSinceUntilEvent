@@ -62,6 +62,31 @@ function seal(ctx, cx, cy, r, color) {
   ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = Math.max(1, r * 0.12); ctx.beginPath(); ctx.arc(cx, cy, r * 0.72, 0, TAU); ctx.stroke();
   ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.42, 0, TAU); ctx.fill();
 }
+// One flag shape (see the `shapes` notes in server/places.js). x and widths are fractions of W, y,
+// heights and radii fractions of H.
+function shape(ctx, sh, W, H) {
+  ctx.fillStyle = sh.c || '#FFFFFF';
+  if (sh.r) { const [x, y, w, h] = sh.r; ctx.fillRect(x * W, y * H, w * W + 0.5, h * H + 0.5); }
+  else if (sh.p) {
+    ctx.beginPath();
+    for (let i = 0; i < sh.p.length; i += 2) ctx.lineTo(sh.p[i] * W, sh.p[i + 1] * H);
+    ctx.closePath(); ctx.fill();
+  } else if (sh.o) { const [x, y, r] = sh.o; ctx.beginPath(); ctx.arc(x * W, y * H, r * H, 0, TAU); ctx.fill(); }
+  else if (sh.s) {
+    const [x, y, r] = sh.s;
+    ctx.save(); ctx.translate(x * W, y * H); if (sh.rot) ctx.rotate(sh.rot);
+    star(ctx, 0, 0, r * H, sh.n || 5); ctx.restore();
+  } else if (sh.cr) {   // crescent: the first circle without the second
+    const [x, y, r, x2, y2, r2] = sh.cr;
+    ctx.save(); ctx.beginPath(); ctx.arc(x * W, y * H, r * H, 0, TAU); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x2 * W + r2 * H, y2 * H); ctx.arc(x2 * W, y2 * H, r2 * H, 0, TAU); ctx.fill('evenodd');
+    ctx.restore();
+  } else if (sh.l) {
+    const [x1, y1, x2, y2] = sh.l;
+    ctx.strokeStyle = sh.c || '#FFFFFF'; ctx.lineWidth = (sh.w || 0.1) * H;
+    ctx.beginPath(); ctx.moveTo(x1 * W, y1 * H); ctx.lineTo(x2 * W, y2 * H); ctx.stroke();
+  }
+}
 // Paint a flag spec (see server/places.js) into a W x H box at 0,0
 export function paintFlag(ctx, f, W, H) {
   const t = f.type;
@@ -102,7 +127,7 @@ export function paintFlag(ctx, f, W, H) {
     bands(ctx, f.colors, null, W, H, false);
     const bw = W * (f.bw || 0.33);
     ctx.fillStyle = f.band; ctx.fillRect(0, 0, bw, H);
-    ctx.fillStyle = f.star; star(ctx, bw / 2, H / 2, H * 0.17);
+    if (f.star) { ctx.fillStyle = f.star; star(ctx, bw / 2, H / 2, H * 0.17); }
   } else if (t === 'rays') {
     ctx.fillStyle = f.bottom; ctx.fillRect(0, 0, W, H);
     for (let i = 0; i < 13; i++) {
@@ -124,6 +149,7 @@ export function paintFlag(ctx, f, W, H) {
     calvert(0, 0); cross(qw, 0); cross(0, qh); calvert(qw, qh);
   }
   if (f.seal && t !== 'canton') seal(ctx, W / 2, H / 2, H * 0.28, f.seal);
+  for (const sh of f.shapes || []) shape(ctx, sh, W, H);
   for (const e of f.emblems || []) {
     ctx.save();
     ctx.font = `${e.b ? 'bold ' : ''}${Math.max(6, H * e.s)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;

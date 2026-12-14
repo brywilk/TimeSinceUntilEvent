@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import axios from 'axios';
+import { CATEGORY_ORDER as GROUP_ORDER } from './ThemePicker';
 
 const INTERVALS = [
   [5, 'Every 5 minutes'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'],
   [180, 'Every 3 hours'], [360, 'Every 6 hours'], [720, 'Every 12 hours'], [1440, 'Once a day']
 ];
-const GROUP_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Fun & Travel', 'US States', 'Countries', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 
 // Random theme rotation for the main tracker, with how often it changes and which themes it draws from
 export default function ThemeRotation({ rotation, themes, onChanged, flash, fail }) {
@@ -42,6 +42,7 @@ export default function ThemeRotation({ rotation, themes, onChanged, flash, fail
         </select>
         <select value={rotation.pool} onChange={e => update({ pool: e.target.value }, 'Theme group saved')} disabled={busy} aria-label="Which themes to pick from">
           <option value="all">From all themes</option>
+          <option value="no-places">From all but states &amp; countries</option>
           {groups.map(g => <option key={g} value={g}>From {g}</option>)}
         </select>
         <button onClick={() => update({ shuffleNow: true }, 'Shuffled')} disabled={busy}>🔀 Shuffle now</button>

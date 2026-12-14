@@ -1,0 +1,44 @@
+/* Theme chooser: search, group chips, region chips, tiles */
+.theme-search { display: flex; gap: 6px; margin-bottom: 8px; }
+.theme-search input {
+  flex: 1; min-width: 0; padding: 8px 10px; font: inherit; font-size: 0.8em;
+  background: color-mix(in srgb, var(--background-color) 80%, black); color: var(--text-color);
+  border: 1px solid color-mix(in srgb, var(--primary-color) 55%, transparent); border-radius: 6px;
+}
+.theme-search input:focus { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.theme-surprise {
+  flex: none; width: 38px; font-size: 1.05em; cursor: pointer; border-radius: 6px;
+  background: color-mix(in srgb, var(--primary-color) 12%, transparent); border: 1px solid var(--primary-color); color: inherit;
+}
+.theme-surprise:hover:not(:disabled) { background: color-mix(in srgb, var(--primary-color) 25%, transparent); }
+.theme-now { font-size: 0.72em; opacity: 0.85; margin-bottom: 8px; }
+.theme-now-cat { opacity: 0.7; margin-left: 4px; }
+.theme-chips, .theme-regions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.theme-chips button, .theme-regions button {
+  font: inherit; font-size: 0.64em; padding: 3px 7px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  background: transparent; color: var(--text-color);
+  border: 1px solid color-mix(in srgb, var(--primary-color) 40%, transparent);
+}
+.theme-chips button span { opacity: 0.6; margin-left: 2px; }
+.theme-chips button:hover, .theme-regions button:hover { border-color: var(--primary-color); }
+.theme-chips button.on, .theme-regions button.on {
+  background: var(--primary-color); color: var(--background-color); border-color: var(--primary-color); font-weight: bold;
+}
+.theme-chips button.on span { opacity: 0.8; }
+.theme-regions { padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--primary-color) 6%, transparent); }
+.theme-regions .theme-sort { margin-left: auto; }
+.theme-group-title span { opacity: 0.6; font-weight: normal; }
+.theme-empty { font-size: 0.75em; opacity: 0.7; margin: 6px 2px; }
+.theme-picker .theme-option { position: relative; }
+.theme-picker .theme-swatches { align-items: center; }
+.theme-flag { width: 32px; height: 20px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); margin-right: 3px; }
+.theme-rank { font-style: normal; font-size: 0.9em; opacity: 0.75; margin-left: auto; padding-left: 4px; }
+.theme-picker .theme-name { white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
+.tracker-theme-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 0.85em; }
+
+/* Phones: the group chips scroll sideways in one row, and tiles stay two across */
+@media (max-width: 768px) {
+  .theme-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+  .theme-chips button { flex: none; }
+  .theme-picker .theme-grid { grid-template-columns: 1fr 1fr; }
+}

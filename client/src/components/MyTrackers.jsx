@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import HolidayBlend from './HolidayBlend';
 import ApiTokens from './ApiTokens';
 import PeoplePanel from './PeoplePanel';
 import StartDatePanel from './StartDatePanel';
 import EffectPicker from './EffectPicker';
+import ThemePicker from './ThemePicker';
 import CountModePanel from './CountModePanel';
 import { BACKGROUND_EFFECTS, DEFAULT_BACKGROUND } from './HeaderEffects';
 import { TITLE_STYLES, TITLE_ICON_MODES, DEFAULT_TITLE_STYLE, DEFAULT_TITLE_ICONS } from './TitleStyles';
 import { getDefaultTheme, say } from '../siteConfig';
 
 const MAX_LINKS = 3;
-const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Fun & Travel', 'US States', 'Countries', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 
 const toForm = (t) => ({
   name: t.name,
@@ -45,11 +45,7 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
   const set = (field, value) => setForm(f => ({ ...f, [field]: value }));
   const setLink = (i, field, value) => setForm(f => ({ ...f, links: f.links.map((l, j) => (j === i ? { ...l, [field]: value } : l)) }));
 
-  const grouped = useMemo(() => {
-    const groups = {};
-    for (const t of themes) (groups[t.category || 'Classic'] ||= []).push(t);
-    return CATEGORY_ORDER.filter(c => groups[c]).map(c => [c, groups[c]]);
-  }, [themes]);
+  const [pickTheme, setPickTheme] = useState(false);
 
   const save = async () => {
     setBusy(true);
@@ -173,14 +169,15 @@ function TrackerEditor({ tracker, themes, onSaved, onDeleted, flash, fail }) {
         <>
           <div className="settings-group">
             <label>Theme</label>
-            <select value={form.theme_name} onChange={e => set('theme_name', e.target.value)} disabled={busy}>
-              {!form.theme_name && <option value="">Default ({getDefaultTheme()})</option>}
-              {grouped.map(([cat, list]) => (
-                <optgroup key={cat} label={cat}>
-                  {list.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
-                </optgroup>
-              ))}
-            </select>
+            <div className="tracker-theme-row">
+              <strong>{form.theme_name || `Default (${getDefaultTheme()})`}</strong>
+              <button type="button" className="link-btn" onClick={() => setPickTheme(o => !o)} disabled={busy}>{pickTheme ? 'Done' : 'Change'}</button>
+              {form.theme_name && <button type="button" className="link-btn" onClick={() => set('theme_name', '')} disabled={busy}>Use default</button>}
+            </div>
+            {pickTheme && (
+              <ThemePicker themes={themes} activeName={form.theme_name || getDefaultTheme()} disabled={busy}
+                onPick={t => { set('theme_name', t.name); setPickTheme(false); }} />
+            )}
           </div>
           <label className="switch-row">
             <input type="checkbox" checked={form.holiday_themes} onChange={e => set('holiday_themes', e.target.checked)} disabled={busy} />

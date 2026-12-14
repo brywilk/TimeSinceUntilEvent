@@ -449,9 +449,12 @@ async function maybeRotateTheme(force = false) {
   const minutes = gs.theme_rotate_minutes || 60;
   const last = gs.theme_rotated_at ? fromSqliteUtc(gs.theme_rotated_at).getTime() : 0;
   if (!force && Date.now() - last < minutes * 60 * 1000) return false;
-  const pool = gs.theme_rotate_pool && gs.theme_rotate_pool !== 'all'
-    ? await db.all('SELECT name FROM themes WHERE category = ? AND name != ?', [gs.theme_rotate_pool, gs.active_theme || ''])
-    : await db.all('SELECT name FROM themes WHERE name != ?', [gs.active_theme || '']);
+  const poolName = gs.theme_rotate_pool || 'all';
+  const pool = poolName === 'all'
+    ? await db.all('SELECT name FROM themes WHERE name != ?', [gs.active_theme || ''])
+    : poolName === 'no-places'   // everything but the US state and country themes
+      ? await db.all("SELECT name FROM themes WHERE COALESCE(category, '') NOT IN ('US States', 'Countries') AND name != ?", [gs.active_theme || ''])
+      : await db.all('SELECT name FROM themes WHERE category = ? AND name != ?', [poolName, gs.active_theme || '']);
   if (!pool.length) return false;
   const next = pool[Math.floor(Math.random() * pool.length)].name;
   await db.run('UPDATE global_settings SET active_theme = ?, theme_rotated_at = ? WHERE id = 1', [next, toSqliteUtc(new Date())]);
@@ -513,7 +516,7 @@ app.put('/api/theme-rotation', async (req, res) => {
       updates.theme_rotate_minutes = Number(minutes);
     }
     if (pool !== undefined) {
-      if (pool !== 'all' && !await db.get('SELECT 1 FROM themes WHERE category = ?', [pool])) {
+      if (pool !== 'all' && pool !== 'no-places' && !await db.get('SELECT 1 FROM themes WHERE category = ?', [pool])) {
         return res.status(400).json({ error: 'Unknown theme group' });
       }
       updates.theme_rotate_pool = pool;

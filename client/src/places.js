@@ -1,6 +1,6 @@
 // The US state and country themes' extras (flag, title icons, fun things), loaded once from /api/places,
 // and which place the current theme is. Used by the Place Flag effect and the title icons.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 let places = null;      // { [theme name]: { flag, icons, fun } }
 let current = null;     // the current theme's name
@@ -32,3 +32,10 @@ const getSnapshot = () => {
 };
 // React hook: the current place (re-renders when the theme changes or the data arrives)
 export const usePlace = () => useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+// React hook: every place's extras ({ [theme name]: { flag, icons, fun, region, rank } }), or null while loading
+const getAll = () => places;
+export function usePlaces() {
+  useEffect(load, []);
+  return useSyncExternalStore(subscribe, getAll, getAll);
+}
