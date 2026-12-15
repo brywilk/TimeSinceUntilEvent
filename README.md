@@ -61,6 +61,16 @@ These come from a demo install with made-up data.
 | **Pirate Cove, counting up** | **Space Camp, counting down** |
 | ![A gold-and-teal pirate themed tracker with ships sailing the waves and gold coins falling](docs/images/fun-pirate.png) | ![A navy space themed tracker with rockets lifting off, 19 days until launch day](docs/images/fun-spacecamp.png) |
 
+**Anime, Comics and Sci-Fi**, with effects of their own:
+
+| Hero Academy, counting up | Straw Hat Voyage, counting down |
+|---|---|
+| ![A green hero-school themed tracker with energy flames rising along the header](docs/images/anime-hero.png) | ![A red-and-gold pirate adventure themed tracker with ships on the waves, 26 days until setting sail](docs/images/anime-pirate.png) |
+| **Comic Pop, counting up** | **Night Vigilante, counting down** |
+| ![A comic book themed tracker with halftone dots and POW, BAM and THWIP bursts](docs/images/comics-pop.png) | ![A black-and-gold night vigilante themed tracker with a full moon and bats, 15 days until a premiere](docs/images/comics-vigilante.png) |
+| **Lightblade Duel, counting up** | **Area 51, counting down** |
+| ![A starfield themed tracker crossed by blue and red laser bolts](docs/images/scifi-lasers.png) | ![A green alien themed tracker with flying saucers beaming things up, 42 days until first contact](docs/images/scifi-ufo.png) |
+
 **US States and Countries**, each with its own waving flag, title icons and fun things:
 
 | United States | Japan, counting down |
@@ -137,13 +147,21 @@ To put it online, see [Deploying](#-deploying).
 
 ### Look and feel
 
-- **229 themes** in Big Ten, Sports, Nature, Spooky, Holiday, Fun & Travel, US States, Countries, Cyberpunk,
+- **260 themes** in Big Ten, Sports, Nature, Spooky, Holiday, Fun & Travel, Anime, Comics, Sci-Fi, US States, Countries, Cyberpunk,
   Retro Gaming, Terminal and Classic, with optional **random rotation** on a timer (from all themes, one group,
   or everything but the states and countries). Text stays readable on every theme: any text color too
   close to its background is lightened just enough to reach 5:1 contrast.
 - **Fun & Travel themes**, with effects to match: Big Top (circus), Carnival Night, Cotton Candy,
   Tropical Getaway (vacation), Sunset Cruise, Road Trip, Campfire, Ski Lodge, Pirate Cove and Space Camp. Handy for counting down
   to a trip, a show or a break.
+- **Anime, Comics and Sci-Fi themes**, inspired by the genres and their best-known stories but with names
+  and colors of their own (no logos or characters):
+  - Anime: Straw Hat Voyage (a pirate adventure), Hero Academy (a hero school), Cursed Energy (sorcerers
+    and curses), Ninja Village, Power Level, Spirit Forest, Mecha Pilot, Magical Girl, Shonen Showdown
+  - Comics: Star Shield, Iron Armor, Thunder God, Green Rage, Wall Crawler, Night Vigilante, Steel Hero,
+    Amazon Warrior, Scarlet Speedster, Emerald Ring, Comic Pop, Villain Lair
+  - Sci-Fi: Starship Bridge, Lightblade Duel, Desert Planet, Alien Hive, Area 51, Red Planet, Time Traveler,
+    Orbital Station, Hologram, Robot Uprising
 - **An easy theme chooser** (in the menu, and for each tracker): search by name, group or region; a chip for
   each group with its count; the states by region (Northeast, Midwest, South, West) and the countries by
   region (Europe, Asia, Middle East, Africa, Americas, Oceania) or by rank; a flag on every state and country
@@ -171,6 +189,11 @@ To put it online, see [Deploying](#-deploying).
     (sunshine, rolling waves, bouncing beach balls and gulls), **Pirate Ship** (a ship under the jolly
     roger sailing the waves, with gold doubloons falling) and **Rocket Launch** (rockets lifting off into a
     starry sky on a trail of smoke)
+  - Anime and comics: **Speed Lines** (manga action lines and impact bursts), **Power Aura** (energy flames
+    rising along the bottom, crackling), **Comic Pop** (halftone dots and POW! BAM! ZAP! bursts beside the
+    title)
+  - Sci-Fi: **Laser Battle** (laser bolts across a starfield, flashing where they hit) and **Flying Saucers**
+    (saucers drifting over, now and then beaming up a cow)
   - Places: **Place Flag**: with a US state or country theme, that place's own flag waves at each side of
     the header while its fun things drift by (🍑 for Georgia, 🍁 for Canada, 🌸 for Japan…). With any other
     theme it flies a flag in the theme's colors
@@ -182,7 +205,7 @@ To put it online, see [Deploying](#-deploying).
 - **Weather builds up** along the bottom of the header: snow settles in mounds, a blizzard drifts deeper
   downwind, hail heaps up, a sandstorm builds dunes and rain leaves puddles. It stays low and only happens
   in the header.
-- **Background effects**: the Matrix code rain (default, in the theme's main color), any of 44 full-page
+- **Background effects**: the Matrix code rain (default, in the theme's main color), any of 49 full-page
   effects, Match Theme, Streak Mood, Holiday Calendar or none. Set separately from the header.
 - **Title wording**: how the tracker name moves. **Match Effect** (default) picks a style that suits the
   header effect, or choose Surge, Broken, Steady, Glitch, Decrypt, Typewriter, Alarm, Wave, Bounce,
@@ -659,7 +682,7 @@ gear → 📊 My Trackers → the tracker → API. Each key belongs to one track
 | `POST` | `/api/global-settings` | `tracker_name, tracker_subtitle, incident_type, incident_font_size, ticker_speed, ticker_title` (≤ 40 chars; blank = default), `timezone, background_pulse_enabled` | Settings permission |
 | `POST` | `/api/global-theme` | `{themeName}` | Settings permission |
 | `PUT` | `/api/theme-rotation` | `{enabled?, minutes?, pool?, shuffleNow?}`: `minutes` is one of 5, 15, 30, 60, 180, 360, 720, 1440; `pool` is `all`, `no-places` (everything but the US States and Countries groups) or a theme category | Settings permission |
-| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, circus, beach, pirates, rockets, place, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, circus, beach, pirates, rockets, place, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
+| `PUT` | `/api/header-effect` | Any of `{effect, level, background, background_level, title_style, title_icons}`. `effect`: `lightning, storm, rain, snow, aurora, earthquake, tornado, volcano, meteors, tsunami, sandstorm, hail, blizzard, blood, slime, haunted, arcade, synthwave, warp, football, basketball, soccer, baseball, hockey, stadium, racing, glitch, binary, radar, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, circus, beach, pirates, rockets, place, speedlines, aura, comic, lasers, ufo, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, diyas, harvest, menorah, lights, kinara, theme, mood, holiday, none`. `background`: `matrix`, `theme`, `mood`, `holiday`, `none` or one of the full-page effects (`rain, snow, blizzard, hail, aurora, meteors, sandstorm, tsunami, tornado, volcano, blood, slime, haunted, arcade, synthwave, warp, stadium, glitch, binary, network, firewall, fireflies, bubbles, sakura, leaves, confetti, fireworks, circus, beach, pirates, rockets, place, speedlines, aura, comic, lasers, ufo, newyear, lanterns, hearts, shamrocks, eggs, sprouts, rainbow, flags, pumpkins, marigolds, harvest, lights`). Levels are `low`, `normal` or `high`. `title_style`: `match, surge, broken, steady, glitch, decrypt, typewriter, alarm, wave, bounce, heartbeat, shimmer, chrome, burning, frozen, haunted, quake, plain`. `title_icons`: `effect`, `title` or `none` | Settings permission |
 | `PUT` | `/api/holidays` | `{themes?: bool (holiday mode), colors?: bool (use holiday colors), blend?: 25\|50\|75\|100, enabled?: [ids], dates?: {id: {before, after} \| null}}`: `dates` sets how many days (0–60) each holiday shows before and after its main day; `null` goes back to the usual dates. `blend` is Subtle (25), Balanced (50), Festive (75) or Holiday only (100). `GET /api/holidays` returns each holiday's `day`, `start`, `end`, `before`, `after`, whether it's `custom`, and `sharing` (on today but another one is showing); `current.also` lists the others on today, and `current.joined` any that draw alongside it (Hanukkah's menorah, with its `day`). Ids are `newyear, valentine, stpatrick, earthday, flagday, july4, indigenous, muertos, halloween, thanksgiving, christmas, hanukkah, diwali, lunar, easter, kwanzaa, pride` | Settings permission |
 | `GET` | `/api/rollover` | When the day count goes up each day: `{time: "HH:MM", timezone}` | Anyone |
 | `PUT` | `/api/rollover` | `{time: "HH:MM"}` (24-hour) changes it for every tracker. Never adds or skips a day: if today's count-up already happened it next happens tomorrow at the new time | Settings permission |

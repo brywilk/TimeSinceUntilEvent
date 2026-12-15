@@ -5,9 +5,9 @@ import { usePlaces } from '../places';
 import { paintFlag } from './FunEffects';
 import './ThemePicker.css';
 
-export const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Fun & Travel', 'US States', 'Countries', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
+export const CATEGORY_ORDER = ['Big Ten', 'Sports', 'Nature', 'Spooky', 'Holiday', 'Fun & Travel', 'Anime', 'Comics', 'Sci-Fi', 'US States', 'Countries', 'Cyberpunk', 'Retro Gaming', 'Terminal', 'Classic'];
 const CATEGORY_ICONS = {
-  'Big Ten': '🏈', Sports: '🏆', Nature: '🌿', Spooky: '🎃', Holiday: '🎄', 'Fun & Travel': '🎪', 'US States': '🗺️',
+  'Big Ten': '🏈', Sports: '🏆', Nature: '🌿', Spooky: '🎃', Holiday: '🎄', 'Fun & Travel': '🎪', Anime: '🍥', Comics: '💥', 'Sci-Fi': '🛸', 'US States': '🗺️',
   Countries: '🌍', Cyberpunk: '🌆', 'Retro Gaming': '👾', Terminal: '💻', Classic: '🎨'
 };
 const REGIONS = {

@@ -3,6 +3,7 @@ import './HeaderEffects.css';
 import { HOLIDAY_ENGINE, HOLIDAY_EFFECT_LIST, drawJoined } from './HolidayEffects';
 import { makeGround, drawGround } from './Ground';
 import { FUN_ENGINE, FUN_EFFECT_LIST } from './FunEffects';
+import { POP_ENGINE, POP_EFFECT_LIST } from './PopEffects';
 export { setHolidayDay, setHolidayTint } from './HolidayEffects';
 
 // Animated backdrops for the title bar. Lightning (the default) is drawn by ElectricBolts;
@@ -52,6 +53,7 @@ export const HEADER_EFFECTS = [
   { id: 'confetti', label: 'Confetti', group: 'Party', hint: 'Celebrate a clean streak' },
   { id: 'fireworks', label: 'Fireworks', group: 'Party', hint: 'Rockets burst over the title' },
   ...FUN_EFFECT_LIST.map(e => ({ ...e, group: 'Fun & Travel' })),
+  ...POP_EFFECT_LIST,
   ...HOLIDAY_EFFECT_LIST.map(e => ({ ...e, group: 'Holiday' })),
   { id: 'holiday', label: 'Holiday Calendar', group: 'Smart', hint: "Shows the effect for today's holiday (Holidays settings pick which ones count); on other days it matches the theme" },
   { id: 'theme', label: 'Match Theme', group: 'Smart', hint: "Follows the theme: Arctic gets a blizzard, Gridiron gets football, Halloween gets a haunted night, and so on (changes with theme rotation too)" },
@@ -65,6 +67,7 @@ export const DEFAULT_BACKGROUND = 'matrix';
 const BG_IDS = ['rain', 'snow', 'blizzard', 'hail', 'aurora', 'meteors', 'sandstorm', 'tsunami', 'tornado', 'volcano',
   'blood', 'slime', 'haunted', 'arcade', 'synthwave', 'warp', 'stadium', 'glitch', 'binary', 'network', 'firewall',
   'fireflies', 'bubbles', 'sakura', 'leaves', 'confetti', 'fireworks', 'circus', 'beach', 'pirates', 'rockets', 'place',
+  'speedlines', 'aura', 'comic', 'lasers', 'ufo',
   'newyear', 'lanterns', 'hearts', 'shamrocks', 'eggs', 'sprouts', 'rainbow', 'flags', 'pumpkins', 'marigolds', 'harvest', 'lights'];
 const BG_LABELS = { firewall: 'Embers', binary: 'Binary Columns', stadium: 'Spotlights' };
 export const BACKGROUND_EFFECTS = [
@@ -122,9 +125,16 @@ const THEME_EFFECTS = {
   'Día de los Muertos': 'marigolds', 'Diwali': 'diyas', 'Thanksgiving': 'harvest', 'Hanukkah': 'menorah', 'Kwanzaa': 'kinara',
   'Deep Space': 'meteors', 'Fault Line': 'earthquake', 'Twister': 'tornado',
   'Big Top': 'circus', 'Carnival Night': 'circus', 'Cotton Candy': 'confetti', 'Tropical Getaway': 'beach', 'Sunset Cruise': 'beach',
-  'Road Trip': 'synthwave', 'Campfire': 'fireflies', 'Ski Lodge': 'snow', 'Pirate Cove': 'pirates', 'Space Camp': 'rockets'
+  'Road Trip': 'synthwave', 'Campfire': 'fireflies', 'Ski Lodge': 'snow', 'Pirate Cove': 'pirates', 'Space Camp': 'rockets',
+  'Straw Hat Voyage': 'pirates', 'Hero Academy': 'aura', 'Cursed Energy': 'aura', 'Ninja Village': 'speedlines', 'Power Level': 'aura',
+  'Spirit Forest': 'fireflies', 'Mecha Pilot': 'speedlines', 'Magical Girl': 'sakura', 'Shonen Showdown': 'speedlines',
+  'Star Shield': 'comic', 'Iron Armor': 'comic', 'Thunder God': 'storm', 'Green Rage': 'earthquake', 'Wall Crawler': 'comic',
+  'Night Vigilante': 'haunted', 'Steel Hero': 'comic', 'Amazon Warrior': 'comic', 'Scarlet Speedster': 'speedlines', 'Emerald Ring': 'aura',
+  'Comic Pop': 'comic', 'Villain Lair': 'slime',
+  'Starship Bridge': 'warp', 'Lightblade Duel': 'lasers', 'Desert Planet': 'sandstorm', 'Alien Hive': 'slime', 'Area 51': 'ufo',
+  'Red Planet': 'rockets', 'Time Traveler': 'warp', 'Orbital Station': 'ufo', 'Hologram': 'glitch', 'Robot Uprising': 'lasers'
 };
-const CATEGORY_EFFECTS = { 'Big Ten': 'stadium', 'Sports': 'stadium', 'Cyberpunk': 'glitch', 'Retro Gaming': 'arcade', 'Nature': 'fireflies', 'Spooky': 'haunted', 'Terminal': 'binary', 'Holiday': 'confetti', 'Fun & Travel': 'confetti', 'US States': 'place', 'Countries': 'place' };
+const CATEGORY_EFFECTS = { 'Big Ten': 'stadium', 'Sports': 'stadium', 'Cyberpunk': 'glitch', 'Retro Gaming': 'arcade', 'Nature': 'fireflies', 'Spooky': 'haunted', 'Terminal': 'binary', 'Holiday': 'confetti', 'Fun & Travel': 'confetti', 'US States': 'place', 'Countries': 'place', 'Anime': 'speedlines', 'Comics': 'comic', 'Sci-Fi': 'lasers' };
 export const themeEffect = (theme) => THEME_EFFECTS[theme?.name] || CATEGORY_EFFECTS[theme?.category] || DEFAULT_HEADER_EFFECT;
 
 // Which drawn effect a setting resolves to, and whether the lightning bolts show with it
@@ -1183,7 +1193,7 @@ const SPORTS = {
     }
   }
 };
-Object.assign(ENGINE, DISASTERS, SPORTS, FUN_ENGINE, HOLIDAY_ENGINE);
+Object.assign(ENGINE, DISASTERS, SPORTS, FUN_ENGINE, POP_ENGINE, HOLIDAY_ENGINE);
 
 // A thunderstorm is heavy rain; the bolts come from ElectricBolts
 ENGINE.storm = { ...ENGINE.rain, count: (w) => w / 3 };

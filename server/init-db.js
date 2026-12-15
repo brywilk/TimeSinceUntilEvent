@@ -137,7 +137,42 @@ const THEMES = [
   ['Campfire', 'Fun & Travel', '#FF7A1A', '#3E7A4C', '#0C120D', '#FFC15E', '#FFF4E0', '#FF3B3B'],
   ['Ski Lodge', 'Fun & Travel', '#9AD1FF', '#B23A48', '#0B1420', '#FFFFFF', '#F4F8FF', '#FF5A5F'],
   ['Pirate Cove', 'Fun & Travel', '#E0B04A', '#1F6F8B', '#0B1418', '#F2D38A', '#F5EBDD', '#D7263D'],
-  ['Space Camp', 'Fun & Travel', '#4FA3FF', '#F26B21', '#060B1C', '#FFFFFF', '#E8F1FF', '#FF3B3B']
+  ['Space Camp', 'Fun & Travel', '#4FA3FF', '#F26B21', '#060B1C', '#FFFFFF', '#E8F1FF', '#FF3B3B'],
+
+  // Anime, Comics and Sci-Fi: inspired by the genres and their famous stories, with names of their own
+  ['Straw Hat Voyage', 'Anime', '#E63946', '#1D6FA3', '#0A1220', '#F4C542', '#FFF6E5', '#FF7B00'],
+  ['Hero Academy', 'Anime', '#2BB673', '#1F3A93', '#07130E', '#FFD23F', '#F2FFF7', '#E63946'],
+  ['Cursed Energy', 'Anime', '#8B6CFF', '#1B1F3B', '#07060F', '#4FD1FF', '#EEEAFF', '#FF3B6B'],
+  ['Ninja Village', 'Anime', '#FF8C1A', '#1E3A8A', '#120A04', '#FFD166', '#FFF4E6', '#E63946'],
+  ['Power Level', 'Anime', '#FF9F1C', '#2E5EAA', '#0B0A14', '#FFE14D', '#FFF8E1', '#FF3B3B'],
+  ['Spirit Forest', 'Anime', '#7CC08B', '#4A7C59', '#0A140F', '#F6E7A1', '#F1FFF4', '#E07A5F'],
+  ['Mecha Pilot', 'Anime', '#9B6CFF', '#3DDC84', '#0B0716', '#FF8C1A', '#F4EEFF', '#FF3B3B'],
+  ['Magical Girl', 'Anime', '#FF6FB5', '#4C6FFF', '#150A1C', '#FFE066', '#FFF0F8', '#FF4D6D'],
+  ['Shonen Showdown', 'Anime', '#FF4D4D', '#FFD23F', '#120808', '#FFFFFF', '#FFF2F0', '#FF9F1C'],
+
+  ['Star Shield', 'Comics', '#3B7BFF', '#D7263D', '#060C1E', '#FFFFFF', '#EEF3FF', '#FF4D4D'],
+  ['Iron Armor', 'Comics', '#E63946', '#8A1C1C', '#140608', '#FFC93C', '#FFF4E8', '#FF7B00'],
+  ['Thunder God', 'Comics', '#5AA9FF', '#B23A48', '#070B16', '#E0E6F0', '#EEF4FF', '#FFD23F'],
+  ['Green Rage', 'Comics', '#4CAF50', '#7B3FA0', '#08120A', '#C3F26A', '#F0FFF0', '#FF4D4D'],
+  ['Wall Crawler', 'Comics', '#E63946', '#1D4ED8', '#0E0712', '#FFFFFF', '#FFF0F2', '#FF7B00'],
+  ['Night Vigilante', 'Comics', '#FFD23F', '#3A3F4B', '#06070A', '#9AA4B2', '#E8EAF0', '#FF4D4D'],
+  ['Steel Hero', 'Comics', '#2F7BFF', '#D7263D', '#050B1C', '#FFD23F', '#EEF4FF', '#FF4D4D'],
+  ['Amazon Warrior', 'Comics', '#E63946', '#1F3A93', '#12060A', '#FFC93C', '#FFF4EC', '#FF7B00'],
+  ['Scarlet Speedster', 'Comics', '#FF3B3B', '#FFC93C', '#140606', '#FFE14D', '#FFF4E6', '#FF9F1C'],
+  ['Emerald Ring', 'Comics', '#2ECC71', '#1E2B24', '#04100A', '#B8FFCF', '#EFFFF4', '#FF4D4D'],
+  ['Comic Pop', 'Comics', '#FFD23F', '#E63946', '#0E0E16', '#4FA3FF', '#FFFBEA', '#FF4D4D'],
+  ['Villain Lair', 'Comics', '#9B5DE5', '#2EC4B6', '#0B0614', '#B9F18C', '#F5EEFF', '#FF3B3B'],
+
+  ['Starship Bridge', 'Sci-Fi', '#F2C14E', '#3D7DD8', '#05070F', '#E63946', '#F1F4FA', '#FF4D4D'],
+  ['Lightblade Duel', 'Sci-Fi', '#4FA3FF', '#E63946', '#04050A', '#7CFC00', '#EAF2FF', '#FF3B3B'],
+  ['Desert Planet', 'Sci-Fi', '#E8A33D', '#8C4A2F', '#140C05', '#5DA9E9', '#FFF3E0', '#E63946'],
+  ['Alien Hive', 'Sci-Fi', '#9EF01A', '#2B2D42', '#05080A', '#D0FF6B', '#ECFFE0', '#FF3B3B'],
+  ['Area 51', 'Sci-Fi', '#39FF88', '#7A7F8C', '#04090A', '#C6FF3D', '#EAFFF2', '#FF4D4D'],
+  ['Red Planet', 'Sci-Fi', '#E2552D', '#8B2E16', '#140705', '#FFB38A', '#FFF0E8', '#FFD23F'],
+  ['Time Traveler', 'Sci-Fi', '#3F7FE6', '#B8C2D9', '#050A18', '#FFE7A0', '#EEF3FF', '#FF4D4D'],
+  ['Orbital Station', 'Sci-Fi', '#E8EEF5', '#5B8DEF', '#070A12', '#FF8C1A', '#F4F7FB', '#FF4D4D'],
+  ['Hologram', 'Sci-Fi', '#3DF5FF', '#8E5CF7', '#030A12', '#FFFFFF', '#E8FDFF', '#FF4D6D'],
+  ['Robot Uprising', 'Sci-Fi', '#FF3B3B', '#5C6370', '#0A0A0C', '#C0C7D1', '#F3F4F6', '#FFD23F']
 ];
 
 export const DEFAULT_FEEDS = WORDING.feeds;
